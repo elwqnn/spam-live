@@ -3,9 +3,64 @@
 :root {
 	--head: 0px;
 	--reach: 0px;
+	--motion-fast: 150ms;
+	--motion-slow: 220ms;
+	--motion-ease: cubic-bezier(0.2, 0, 0, 1);
+	--default-transition-duration: var(--motion-fast);
+	--default-transition-timing-function: var(--motion-ease);
 	scroll-padding-top: 0;
 }
 
 :root.framed {
 	--head: 2.25rem;
+}
+
+:is(
+	[data-slot='dialog-overlay'],
+	[data-slot='dialog-content'],
+	[data-slot='popover-content'],
+	[data-slot='tooltip-content'],
+	[data-slot='dropdown-menu-content'],
+	[data-slot='dropdown-menu-sub-content']
+) {
+	--tw-duration: var(--motion-slow);
+	--tw-ease: var(--motion-ease);
+}
+
+[data-slot='dialog-content'] {
+	--tw-enter-scale: 0.98;
+	--tw-exit-scale: 0.98;
+	--tw-enter-translate-y: 0.5rem;
+	--tw-exit-translate-y: 0.5rem;
+}
+
+[data-slot='command-item'] {
+	transition: background-color var(--motion-fast) var(--motion-ease);
+}
+
+[data-slot='button'] {
+	transition-property: color, background-color, border-color, outline-color, scale;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: var(--motion-slow);
+	animation-timing-function: var(--motion-ease);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	[data-slot='button']:active:not(:disabled) {
+		scale: 0.97;
+	}
+}
+
+@layer base {
+	@media (prefers-reduced-motion: no-preference) {
+		main > *,
+		[data-slot='dialog-content'] > .rows,
+		[role='tabpanel'],
+		details[open] > :not(summary) {
+			animation: rise var(--motion-slow) var(--motion-ease) backwards;
+		}
+	}
 }
