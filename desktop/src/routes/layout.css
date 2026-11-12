@@ -56,7 +56,7 @@
 
 @layer base {
 	@media (prefers-reduced-motion: no-preference) {
-		main > *,
+		main > :not(.home),
 		[data-slot='dialog-content'] > .rows,
 		[role='tabpanel'],
 		details[open] > :not(summary) {
