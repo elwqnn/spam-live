@@ -142,13 +142,13 @@
 	{#if card}
 		<span
 			bind:this={art}
-			class="el-{card.element} m-3 mr-0 aspect-1432/2048 shrink-0 bg-[color-mix(in_oklab,var(--el)_20%,#000)] [mask:var(--mask-card)_0_0/100%_100%]"
+			class="el-{card.element} relative m-3 mr-0 aspect-1432/2048 shrink-0 bg-[color-mix(in_oklab,var(--el)_20%,#000)] [mask:var(--mask-card)_0_0/100%_100%]"
 		>
 			<img
 				src={artUrl(`card/${card.id}.webp`)}
 				alt=""
 				decoding="async"
-				class="size-full object-cover"
+				class="absolute inset-0 size-full object-cover"
 			/>
 		</span>
 		<div bind:this={info} class="min-h-72 w-64 divide-y">

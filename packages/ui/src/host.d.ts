@@ -15,4 +15,5 @@ declare module '$host' {
 	export const client: () => Client;
 	export const apiBase: string;
 	export const art: (path: string) => string;
+	export const ssr: boolean;
 }

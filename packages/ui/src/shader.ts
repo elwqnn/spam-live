@@ -45,13 +45,17 @@ export function program(gl: WebGLRenderingContext, fragment: string) {
 	const position = gl.getAttribLocation(program, 'a');
 	gl.enableVertexAttribArray(position);
 	gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-	const style = getComputedStyle(document.documentElement);
-	for (const name of PALETTE) {
-		const hex = style.getPropertyValue(`--${name}`).trim();
-		gl.uniform3fv(
-			gl.getUniformLocation(program, name),
-			[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-		);
-	}
+	palette ??= colors();
+	for (const [name, rgb] of palette) gl.uniform3fv(gl.getUniformLocation(program, name), rgb);
 	return program;
+}
+
+let palette: [string, number[]][] | undefined;
+
+function colors(): [string, number[]][] {
+	const style = getComputedStyle(document.documentElement);
+	return PALETTE.map((name) => {
+		const hex = style.getPropertyValue(`--${name}`).trim();
+		return [name, [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)];
+	});
 }

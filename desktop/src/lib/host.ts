@@ -61,6 +61,8 @@ export const apiBase = SITE;
 
 export const art = (path: string) => `${SITE}/art/${path}`;
 
+export const ssr = false;
+
 export const writes: Writes = {
 	...apiWrites(client),
 	logout: () => invoke('unlink').then(() => undefined)

@@ -28,24 +28,29 @@ void main(){
 		line: WebGLUniformLocation | null;
 		gray: WebGLUniformLocation | null;
 		still: boolean;
-		start: number;
 		resize: ResizeObserver;
 		view: IntersectionObserver;
 		page: ResizeObserver;
 	};
 
 	const shown: HTMLCanvasElement[] = [];
+	const moving: HTMLCanvasElement[] = [];
+	const clocks = new WeakMap<Element, [number, number]>();
 	const looks = new WeakMap<Element, [number, number, number]>();
 	let origins = new WeakMap<Element, [number, number]>();
-	let count = 0;
 	let shared: Shared | null = null;
 	let broken = false;
 	let frame = 0;
 	let last = 0;
 
-	const hide = (canvas: HTMLCanvasElement) => {
-		const index = shown.indexOf(canvas);
-		if (index >= 0) shown.splice(index, 1);
+	const drop = (list: HTMLCanvasElement[], canvas: HTMLCanvasElement) => {
+		const index = list.indexOf(canvas);
+		if (index >= 0) list.splice(index, 1);
+	};
+
+	const elapsed = (canvas: Element, now: number) => {
+		const [time, since] = clocks.get(canvas) ?? [0, 0];
+		return since ? time + (now - since) / 1000 : time;
 	};
 
 	const draw = (s: Shared, canvas: HTMLCanvasElement) => {
@@ -72,7 +77,7 @@ void main(){
 		s.gl.uniform1f(s.ratio, ratio);
 		s.gl.uniform1f(s.line, line);
 		s.gl.uniform1f(s.gray, gray);
-		s.gl.uniform1f(s.time, 20 + (s.still ? 0 : ((performance.now() - s.start) / 1000) * speed));
+		s.gl.uniform1f(s.time, 20 + elapsed(canvas, performance.now()) * speed);
 		s.gl.drawArrays(s.gl.TRIANGLES, 0, 3);
 		ctx.clearRect(0, 0, width, height);
 		ctx.drawImage(source, 0, source.height - height, width, height, 0, 0, width, height);
@@ -80,10 +85,10 @@ void main(){
 
 	const loop = (now: number) => {
 		frame = 0;
-		if (!shared || !shown.length) return;
+		if (!shared || !moving.length) return;
 		if (now - last >= INTERVAL) {
 			last = now;
-			for (const canvas of shown) draw(shared, canvas);
+			for (const canvas of moving) if (shown.includes(canvas)) draw(shared, canvas);
 		}
 		frame = requestAnimationFrame(loop);
 	};
@@ -104,7 +109,6 @@ void main(){
 			line: gl.getUniformLocation(linked, 'w'),
 			gray: gl.getUniformLocation(linked, 'g'),
 			still: matchMedia('(prefers-reduced-motion: reduce)').matches,
-			start: performance.now(),
 			resize: new ResizeObserver((entries) => {
 				for (const entry of entries) {
 					origins.delete(entry.target);
@@ -114,17 +118,16 @@ void main(){
 			view: new IntersectionObserver((entries) => {
 				for (const entry of entries) {
 					const canvas = entry.target as HTMLCanvasElement;
-					hide(canvas);
+					drop(shown, canvas);
 					if (!entry.isIntersecting) continue;
 					origins.delete(canvas);
 					shown.push(canvas);
-					if (s.still) draw(s, canvas);
+					draw(s, canvas);
 				}
-				if (!s.still) frame ||= requestAnimationFrame(loop);
 			}),
 			page: new ResizeObserver(() => {
 				origins = new WeakMap();
-				if (s.still) for (const canvas of shown) draw(s, canvas);
+				for (const canvas of shown) draw(s, canvas);
 			})
 		};
 		s.page.observe(document.documentElement);
@@ -138,23 +141,31 @@ void main(){
 			const s = shared;
 			if (!s || !canvas.getContext('2d')) return;
 			looks.set(canvas, [line, speed, gray ? 1 : 0]);
-			count++;
 			s.resize.observe(canvas);
 			s.view.observe(canvas);
+			const host = canvas.parentElement;
+			const enter = () => {
+				if (s.still) return;
+				const now = performance.now();
+				clocks.set(canvas, [elapsed(canvas, now), now]);
+				if (!moving.includes(canvas)) moving.push(canvas);
+				frame ||= requestAnimationFrame(loop);
+			};
+			const leave = () => {
+				clocks.set(canvas, [elapsed(canvas, performance.now()), 0]);
+				drop(moving, canvas);
+			};
+			host?.addEventListener('pointerenter', enter);
+			host?.addEventListener('pointerleave', leave);
 
 			return () => {
-				hide(canvas);
+				host?.removeEventListener('pointerenter', enter);
+				host?.removeEventListener('pointerleave', leave);
+				drop(moving, canvas);
+				drop(shown, canvas);
 				origins.delete(canvas);
 				s.resize.unobserve(canvas);
 				s.view.unobserve(canvas);
-				if (--count) return;
-				cancelAnimationFrame(frame);
-				frame = 0;
-				s.resize.disconnect();
-				s.view.disconnect();
-				s.page.disconnect();
-				s.gl.getExtension('WEBGL_lose_context')?.loseContext();
-				shared = null;
 			};
 		};
 </script>
