@@ -91,6 +91,27 @@ async fn presence_counts_web_tabs(pool: PgPool) {
     assert_eq!(send(&app, ping(&v4(1).to_string())).await.body["online"], 2);
 }
 
+#[sqlx::test]
+async fn presence_skips_linked_apps(pool: PgPool) {
+    let app = app(pool.clone());
+    let (id, _) = user(&pool, "76561190000000001").await;
+    let token = device(&pool, id).await;
+    sqlx::query("UPDATE devices SET online_until = now() + interval '15 minutes'").execute(&pool).await.unwrap();
+    let with_token = |token: &str, id: &str| {
+        let mut req = ping(id);
+        req.headers_mut().insert(header::AUTHORIZATION, format!("Bearer {token}").parse().unwrap());
+        req
+    };
+
+    let res = send(&app, with_token(&token, &v4(1).to_string())).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.body["online"], 1);
+    assert_eq!(send(&app, ping(TAB)).await.body["online"], 2);
+    assert_eq!(send(&app, with_token(&token, &v4(1).to_string())).await.body["online"], 2);
+    assert_eq!(send(&app, with_token("bad", &v4(2).to_string())).await.body["online"], 3);
+    assert_eq!(send(&app, with_token(&token, "x")).await.status, StatusCode::BAD_REQUEST);
+}
+
 #[test]
 fn presence_expires_and_caps_web_ids() {
     let presence = Presence::default();

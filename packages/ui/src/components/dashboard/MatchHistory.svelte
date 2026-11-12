@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { modeName, type CardMap, type Schemas } from '#ui';
+	import { cn, modeName, type CardMap, type Schemas } from '#ui';
 	import { queryHref } from '$host';
 	import HpCurve from '#ui/components/HpCurve.svelte';
 	import Time from '#ui/components/Time.svelte';
@@ -13,12 +13,14 @@
 		matches,
 		catalog,
 		next,
-		first
+		first,
+		class: className
 	}: {
 		matches: Schemas['MyMatch'][];
 		catalog: CardMap;
 		next: string | null;
 		first: boolean;
+		class?: string;
 	} = $props();
 
 	const results = {
@@ -42,17 +44,17 @@
 	</ul>
 {/snippet}
 
-<section aria-labelledby="history-title">
+<section aria-labelledby="history-title" class={cn('flex flex-col', className)}>
 	<h2 id="history-title" class="section-head font-heading text-2xl font-normal tracking-tight">
 		{m.me_matches()}
 	</h2>
 	{#if matches.length}
-		<ul class="divide-y">
+		<ul class="min-h-0 flex-1 divide-y overflow-y-auto">
 			{#each matches as match (match.gameUid)}
 				{@const [label, variant] = results[match.result]}
 				{@const time = duration(match.durationMs)}
 				<li
-					class="flex flex-wrap items-center gap-x-4 gap-y-2 px-(--gutter) py-2.5 text-sm transition-colors hover:bg-row"
+					class="flex flex-wrap items-center gap-x-4 gap-y-2 px-(--gutter) py-2 text-sm transition-colors hover:bg-row"
 				>
 					<Badge {variant} class="w-18">{label()}</Badge>
 					<span class="w-20 truncate font-medium">{modeName(match.gameMode)}</span>
@@ -76,7 +78,10 @@
 		<p class="px-(--gutter) pb-8 text-sm text-muted-foreground">{m.me_no_matches()}</p>
 	{/if}
 	{#if !first || next}
-		<nav class="flex justify-between gap-2 border-t px-(--gutter) py-3" aria-label={m.pages()}>
+		<nav
+			class="mt-auto flex justify-between gap-2 border-t px-(--gutter) py-1"
+			aria-label={m.pages()}
+		>
 			{#if !first}
 				<a class={link} href={queryHref(page.url, { before: null })}>{m.first_page()}</a>
 			{:else}
