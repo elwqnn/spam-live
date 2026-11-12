@@ -9,7 +9,7 @@ export type Me = Schemas['Me'];
 
 const DECKS_PAGE = 24;
 const MATCHES_PAGE = 24;
-const HISTORY_PAGE = 10;
+const HISTORY_PAGE = 4;
 const MAX_OFFSET = 10_000;
 const SORTS = ['votes', 'recent', 'winrate'] as const;
 const STATS_TABS = ['meta', 'counters', 'duos', 'length', 'trends'] as const;
@@ -261,7 +261,7 @@ export async function meData(client: Client, url: URL, me: Me) {
 
 export async function dashboardData(client: Client, url: URL, me: Me | null) {
 	const before = url.searchParams.get('before') || undefined;
-	const [cards, stats, matches, top] = await Promise.all([
+	const [cards, stats, matches, top, steam, versions, news] = await Promise.all([
 		client.GET('/api/cards', { params: { query: { lang: getLocale() } } }).then(ok),
 		client.GET('/api/stats/cards').then((r) => r.data ?? []),
 		me
@@ -269,11 +269,22 @@ export async function dashboardData(client: Client, url: URL, me: Me | null) {
 					.GET('/api/me/matches', { params: { query: { before, limit: HISTORY_PAGE + 1 } } })
 					.then(ok)
 			: [],
-		me ? client.GET('/api/me/top-decks').then(ok) : []
+		me ? client.GET('/api/me/top-decks').then(ok) : [],
+		client.GET('/api/steam/players').then((r) => r.data ?? null),
+		client.GET('/api/catalog/versions').then((r) => r.data ?? []),
+		client.GET('/api/steam/news').then((r) => r.data ?? [])
 	]);
+	const version = versions[0]?.version ?? null;
 	return {
 		cards,
 		stats,
+		steam,
+		version,
+		patch:
+			news.find(
+				(n) =>
+					n.version && version && (version === n.version || version.startsWith(`${n.version}.`))
+			) ?? null,
 		matches: matches.slice(0, HISTORY_PAGE),
 		next: matches.length > HISTORY_PAGE ? matches[HISTORY_PAGE - 1].startUtc : null,
 		first: !before,

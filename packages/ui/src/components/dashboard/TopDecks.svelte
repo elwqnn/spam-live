@@ -7,11 +7,15 @@
 	import CardAvatar from './CardAvatar.svelte';
 	import PublishDialog from './PublishDialog.svelte';
 
-	let { top, catalog, writes }: { top: Schemas['TopDeck'][]; catalog: CardMap; writes: Writes } =
-		$props();
+	let {
+		top,
+		catalog,
+		writes,
+		class: className
+	}: { top: Schemas['TopDeck'][]; catalog: CardMap; writes: Writes; class?: string } = $props();
 </script>
 
-<section aria-labelledby="top-decks-title">
+<section aria-labelledby="top-decks-title" class={className}>
 	<div class="grid gap-1 section-head">
 		<h2 id="top-decks-title" class="font-heading text-2xl font-normal tracking-tight">
 			{m.dashboard_top_title()}
@@ -22,10 +26,10 @@
 		<ol class="divide-y">
 			{#each top as t (t.cards.join())}
 				{@const deck = t.deck}
-				<li class="flex flex-wrap items-center gap-x-5 gap-y-3 px-(--gutter) py-4">
+				<li class="flex flex-wrap items-center gap-x-5 gap-y-3 px-(--gutter) py-2.5">
 					<ul class="flex gap-1.5">
 						{#each deck?.cards ?? t.cards as id (id)}
-							<li><CardAvatar {id} card={catalog.get(id)} class="size-12" /></li>
+							<li><CardAvatar {id} card={catalog.get(id)} class="size-10" /></li>
 						{/each}
 					</ul>
 					<div class="grid min-w-0 flex-1 gap-1">

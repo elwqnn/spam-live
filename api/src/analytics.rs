@@ -195,15 +195,28 @@ pub struct Online {
 }
 
 #[utoipa::path(post, path = "/api/presence", tag = "analytics", request_body = Ping,
-    responses((status = 200, body = Online, description = "Web tabs and desktop apps online now, and the match total. Not cached."),
+    responses((status = 200, body = Online, description = "Web tabs and desktop apps online now, and the match total. A valid device token gets the totals without a web ping. Not cached."),
         (status = 400, body = ErrorBody)))]
-pub async fn presence(State(s): State<AppState>, Json(body): Json<Ping>) -> Result<Response, ApiError> {
+pub async fn presence(
+    State(s): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<Ping>,
+) -> Result<Response, ApiError> {
     let id = Uuid::try_parse(&body.id)
         .ok()
         .filter(|id| id.get_version() == Some(Version::Random))
         .ok_or_else(|| bad("id must be a version 4 UUID"))?;
+    let device = match auth::bearer(&headers) {
+        Some(token) => {
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM devices WHERE token_hash = $1)")
+                .bind(auth::hash(token))
+                .fetch_one(&s.db)
+                .await?
+        }
+        None => false,
+    };
     let now = Instant::now();
-    let web = s.presence.ping(id, now);
+    let web = if device { s.presence.web_online(now) } else { s.presence.ping(id, now) };
     let (app, matches) = match s.presence.cached_totals(now) {
         Some(totals) => totals,
         None => {

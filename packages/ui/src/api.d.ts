@@ -3768,7 +3768,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Web tabs and desktop apps online now, and the match total. Not cached. */
+            /** @description Web tabs and desktop apps online now, and the match total. A valid device token gets the totals without a web ping. Not cached. */
             200: {
                 headers: {
                     [name: string]: unknown;
