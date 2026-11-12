@@ -20,11 +20,9 @@
 	}
 </script>
 
-{#if content}<T.Provider
-		><T.Root ignoreNonKeyboardFocus
-			><T.Trigger>{#snippet child({ props })}{@render children(trigger(props))}{/snippet}</T.Trigger
-			><T.Content role="tooltip" class={className}
-				>{#if typeof content === 'string'}{content}{:else}{@render content()}{/if}</T.Content
-			></T.Root
-		></T.Provider
+{#if content}<T.Root ignoreNonKeyboardFocus
+		><T.Trigger>{#snippet child({ props })}{@render children(trigger(props))}{/snippet}</T.Trigger
+		><T.Content role="tooltip" class={className}
+			>{#if typeof content === 'string'}{content}{:else}{@render content()}{/if}</T.Content
+		></T.Root
 	>{:else}{@render children({})}{/if}

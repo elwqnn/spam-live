@@ -1,6 +1,40 @@
 <script lang="ts" module>
+	import type { Attachment } from 'svelte/attachments';
+	import { ssr } from '$host';
+
 	const ROWS = [55.381, 66.479, 77.48];
 	const tier = (rarity: string | null | undefined) => rarity?.replace('rarity-', '');
+
+	let settled = !ssr;
+
+	export function settle() {
+		settled = true;
+	}
+
+	const waiting = new WeakMap<Element, () => void>();
+	let watch: IntersectionObserver | undefined;
+
+	const near =
+		(show: () => void): Attachment<HTMLElement> =>
+		(node) => {
+			watch ??= new IntersectionObserver(
+				(entries) => {
+					for (const { isIntersecting, target } of entries) {
+						if (!isIntersecting) continue;
+						waiting.get(target)?.();
+						waiting.delete(target);
+						watch?.unobserve(target);
+					}
+				},
+				{ rootMargin: '100% 0px' }
+			);
+			waiting.set(node, show);
+			watch.observe(node);
+			return () => {
+				waiting.delete(node);
+				watch?.unobserve(node);
+			};
+		};
 </script>
 
 <script lang="ts">
@@ -23,57 +57,64 @@
 			...card.face.tox.map((t) => ({ ...t, tox: tier(t.rarity) ?? '' }))
 		].slice(0, 3)
 	);
+	let shown = $state(!settled);
 </script>
 
-<div class={cn('card', className)} data-element={card.element}>
-	<div class="rim"></div>
-	<div class="masked">
-		<img class="art" src={art(`card/${card.id}.webp`)} alt="" loading="lazy" decoding="async" />
-		<div class="header"></div>
-		<span class="text name" style:--n={name.length}>{name}</span>
-		<img class="fill" src={art(`ui/card_front_${card.element}.webp`)} alt="" />
-		{@render children?.()}
-	</div>
-	<img class="badge" src={art(`ui/element_${card.element}.webp`)} alt="" />
-	<img class="gem" src={art(`ui/card_rarity_${tier(card.rarity)}.webp`)} alt="" />
-	{#each rows as row, i (i)}
-		<div class="slot" style:top="{ROWS[i]}%">
-			{#if row.tox === undefined}
-				<div class="ability-bg"></div>
-				{#if row.element}
-					<span class="ability-element" data-element={row.element}>
-						<span class="aura"></span>
-						<img src={art(`ui/element_${row.element}.webp`)} alt="" />
+<div
+	class={cn('card', className)}
+	data-element={card.element}
+	{@attach !shown && near(() => (shown = true))}
+>
+	{#if shown}
+		<div class="rim"></div>
+		<div class="masked">
+			<img class="art" src={art(`card/${card.id}.webp`)} alt="" loading="lazy" decoding="async" />
+			<div class="header"></div>
+			<span class="text name" style:--n={name.length}>{name}</span>
+			<img class="fill" src={art(`ui/card_front_${card.element}.webp`)} alt="" />
+			{@render children?.()}
+		</div>
+		<img class="badge" src={art(`ui/element_${card.element}.webp`)} alt="" />
+		<img class="gem" src={art(`ui/card_rarity_${tier(card.rarity)}.webp`)} alt="" />
+		{#each rows as row, i (i)}
+			<div class="slot" style:top="{ROWS[i]}%">
+				{#if row.tox === undefined}
+					<div class="ability-bg"></div>
+					{#if row.element}
+						<span class="ability-element" data-element={row.element}>
+							<span class="aura"></span>
+							<img src={art(`ui/element_${row.element}.webp`)} alt="" />
+						</span>
+					{/if}
+					<span class="text ability-name" style:--n={row.name.length}>{row.name}</span>
+					<span class="cooldown"></span>
+					<span class="text cooldown-amount"
+						><span aria-hidden="true">{row.cooldown}</span><span class="sr-only"
+							>{m.cooldown({ turns: row.cooldown })}</span
+						></span
+					>
+				{:else}
+					<span class="tox-aura" data-rarity={row.tox}></span>
+					<span class="tox">
+						{#if row.tox}<img
+								src={art(`ui/card_ability_passive_line_${row.tox}_left.webp`)}
+								alt=""
+							/>{/if}
+						{#if row.image}<img class="tox-icon" src={art(`tox/${row.id}.webp`)} alt="" />{/if}
+						<span class="text tox-name" style:--n={row.name.length}>{row.name}</span>
+						{#if row.tox}<img
+								src={art(`ui/card_ability_passive_line_${row.tox}_right.webp`)}
+								alt=""
+							/>{/if}
 					</span>
 				{/if}
-				<span class="text ability-name" style:--n={row.name.length}>{row.name}</span>
-				<span class="cooldown"></span>
-				<span class="text cooldown-amount"
-					><span aria-hidden="true">{row.cooldown}</span><span class="sr-only"
-						>{m.cooldown({ turns: row.cooldown })}</span
-					></span
-				>
-			{:else}
-				<span class="tox-aura" data-rarity={row.tox}></span>
-				<span class="tox">
-					{#if row.tox}<img
-							src={art(`ui/card_ability_passive_line_${row.tox}_left.webp`)}
-							alt=""
-						/>{/if}
-					{#if row.image}<img class="tox-icon" src={art(`tox/${row.id}.webp`)} alt="" />{/if}
-					<span class="text tox-name" style:--n={row.name.length}>{row.name}</span>
-					{#if row.tox}<img
-							src={art(`ui/card_ability_passive_line_${row.tox}_right.webp`)}
-							alt=""
-						/>{/if}
-				</span>
-			{/if}
-		</div>
-	{/each}
-	<div class="hp"></div>
-	<span class="text hp-amount"><span class="sr-only">{m.hp()}</span> {card.hp}/{card.hp}</span>
-	<img class="gold" src={art('ui/gold_icon.webp')} alt="" />
-	<span class="gold-amount"><span class="sr-only">{m.income()}</span> {card.goldIncome}</span>
+			</div>
+		{/each}
+		<div class="hp"></div>
+		<span class="text hp-amount"><span class="sr-only">{m.hp()}</span> {card.hp}/{card.hp}</span>
+		<img class="gold" src={art('ui/gold_icon.webp')} alt="" />
+		<span class="gold-amount"><span class="sr-only">{m.income()}</span> {card.goldIncome}</span>
+	{/if}
 </div>
 
 <style>

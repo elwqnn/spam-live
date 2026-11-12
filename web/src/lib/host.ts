@@ -28,4 +28,6 @@ export const apiBase = '';
 
 export const art = (path: string) => `/art/${path}`;
 
+export const ssr = true;
+
 export const writes = apiWrites(client);
