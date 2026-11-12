@@ -1,12 +1,7 @@
 <script lang="ts">
 	import * as Tooltip from '#ui/components/ui/tooltip/index.js';
 	import { cn, type WithElementRef } from '#ui/utils.js';
-	import {
-		SIDEBAR_COOKIE_MAX_AGE,
-		SIDEBAR_COOKIE_NAME,
-		SIDEBAR_WIDTH,
-		SIDEBAR_WIDTH_ICON
-	} from './constants.js';
+	import { SIDEBAR_WIDTH, SIDEBAR_WIDTH_ICON } from './constants.js';
 	import { setSidebar } from './context.svelte.js';
 	import type { HTMLAttributes } from 'svelte/elements';
 
@@ -23,18 +18,14 @@
 		onOpenChange?: (open: boolean) => void;
 	} = $props();
 
-	const sidebar = setSidebar({
+	setSidebar({
 		open: () => open,
 		setOpen: (value: boolean) => {
 			open = value;
 			onOpenChange(value);
-
-			document.cookie = `${SIDEBAR_COOKIE_NAME}=${open}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
 		}
 	});
 </script>
-
-<svelte:window onkeydown={sidebar.handleShortcutKeydown} />
 
 <Tooltip.Provider delayDuration={0}>
 	<div

@@ -5,6 +5,7 @@
 	import { cn } from '#ui/utils.js';
 	import { useSidebar } from './context.svelte.js';
 	import type { ComponentProps } from 'svelte';
+	import { m } from '$paraglide/messages.js';
 
 	let {
 		ref = $bindable(null),
@@ -33,5 +34,5 @@
 	{...restProps}
 >
 	<HugeiconsIcon icon={SidebarLeftIcon} strokeWidth={2} class="cn-rtl-flip" />
-	<span class="sr-only">Toggle Sidebar</span>
+	<span class="sr-only">{m.sidebar_toggle()}</span>
 </Button>
