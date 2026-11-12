@@ -25,11 +25,7 @@
 <span
 	class={cn(
 		'inline-grid shrink-0 place-items-center rounded-xs font-sans leading-none font-semibold not-italic',
-		stretch
-			? 'w-12 content-start self-stretch pt-5 text-2xl sm:w-16'
-			: large
-				? 'size-10 text-lg'
-				: 'size-5.5 text-xs',
+		stretch ? 'w-12 self-stretch text-2xl sm:w-16' : large ? 'size-10 text-lg' : 'size-5.5 text-xs',
 		TONES[tier],
 		className
 	)}
