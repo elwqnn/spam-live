@@ -231,7 +231,7 @@
 						<Switch
 							checked={status.autostart}
 							aria-labelledby="autostart"
-							onclick={() => run('set_autostart', { on: !status?.autostart })}
+							onCheckedChange={(on) => run('set_autostart', { on })}
 						/>
 					</section>
 				{/if}

@@ -56,14 +56,14 @@
 	let mode = $state<'annotate' | 'pick' | null>(null);
 	let capturing = $state(false);
 	let failed = $state(false);
+	let shown = $state(false);
 	let busy = false;
 	let run = 0;
 	let closing: ReturnType<typeof setTimeout> | undefined;
 
 	const valid = $derived(validBody(text));
-	const dialog = () => document.getElementById(ID) as HTMLDialogElement | null;
-	const show = () => dialog()?.showModal();
-	const hide = () => dialog()?.close();
+	const show = () => (shown = true);
+	const hide = () => (shown = false);
 
 	function setShot(next: Shot | null) {
 		if (shot) URL.revokeObjectURL(shot.url);
@@ -102,7 +102,7 @@
 	}
 
 	export function open() {
-		if (busy || mode || dialog()?.open) return;
+		if (busy || mode || shown) return;
 		clearTimeout(closing);
 		if (status === 'sent') reset();
 		if (me) {
@@ -209,14 +209,21 @@
 	</Tooltip>
 {/snippet}
 
-<Dialog id={ID} title={m.feedback_title()}>
+<Dialog
+	id={ID}
+	title={m.feedback_title()}
+	bind:open={shown}
+	preventScroll={false}
+	onCloseAutoFocus={(e) => {
+		if (mode) e.preventDefault();
+	}}
+>
 	<Button
 		variant="ghost"
 		size="icon-sm"
 		class="absolute top-6 right-5"
 		aria-label={m.close()}
-		commandfor={ID}
-		command="close"><HugeiconsIcon icon={Cancel01Icon} /></Button
+		onclick={hide}><HugeiconsIcon icon={Cancel01Icon} /></Button
 	>
 	{#if !me}
 		<a class="text-sm underline underline-offset-4" href={loginHref(page.url)} rel="external"

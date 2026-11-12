@@ -1,52 +1,50 @@
 <script lang="ts">
 	import type { Schemas } from '#ui';
-	import { Button } from '#ui/components/ui/button/index.js';
+	import { buttonVariants } from '#ui/components/ui/button/index.js';
+	import * as Dialog from '#ui/components/ui/dialog/index.js';
 	import { m } from '$paraglide/messages.js';
 	import CardArt from './CardArt.svelte';
 
 	let { card }: { card: Schemas['CardBase'] } = $props();
 
 	const name = $derived(card.name ?? card.id);
+	let open = $state(false);
 	let width = $state(0);
 	let closed = $state(0);
 </script>
 
-<button
-	type="button"
-	commandfor="card-zoom"
-	command="show-modal"
-	aria-label={m.card_zoom({ name })}
-	class="block w-full cursor-zoom-in rounded-xs outline-offset-4 focus-visible:outline-2"
+<Dialog.Root
+	bind:open
+	onOpenChangeComplete={(shown) => {
+		if (!shown) closed++;
+	}}
 >
-	<CardArt {card} interactive />
-</button>
-<dialog
-	id="card-zoom"
-	aria-label={name}
-	closedby="any"
-	onclose={() => closed++}
-	class="lightbox m-auto max-h-none max-w-none overflow-visible bg-transparent text-foreground backdrop:bg-black/82 motion-safe:backdrop:animate-in motion-safe:backdrop:fade-in"
->
-	<div
-		class="grain fixed inset-0 opacity-[.01] motion-safe:animate-in motion-safe:fade-in"
-		aria-hidden="true"
-	></div>
-	<div
-		class="relative motion-safe:animate-in motion-safe:zoom-in-95 motion-safe:fade-in"
-		bind:clientWidth={width}
+	<Dialog.Trigger
+		aria-label={m.card_zoom({ name })}
+		class="block w-full cursor-zoom-in rounded-xs outline-offset-4 focus-visible:outline-2"
 	>
-		{#key closed}
-			<CardArt {card} interactive artwork tilt={Math.min(1, (340 / width) ** 2)} />
-		{/key}
-	</div>
-	<Button
-		variant="outline"
-		size="sm"
-		class="fixed top-4 right-4"
-		commandfor="card-zoom"
-		command="close">{m.close()}</Button
+		<CardArt {card} interactive />
+	</Dialog.Trigger>
+	<Dialog.Content
+		aria-label={name}
+		overlayClass="bg-black/82"
+		class="top-0 left-0 grid size-full max-h-none w-full max-w-none translate-x-0 translate-y-0 place-items-center overflow-visible border-0 bg-transparent p-0 text-foreground"
+		onclick={(e) => {
+			if (e.target === e.currentTarget) open = false;
+		}}
 	>
-</dialog>
+		<div class="grain absolute inset-0 opacity-[.01]" aria-hidden="true"></div>
+		<div class="lightbox relative" bind:clientWidth={width}>
+			{#key closed}
+				<CardArt {card} interactive artwork tilt={Math.min(1, (340 / width) ** 2)} />
+			{/key}
+		</div>
+		<Dialog.Close
+			class={[buttonVariants({ variant: 'outline', size: 'sm' }), 'absolute top-4 right-4']}
+			>{m.close()}</Dialog.Close
+		>
+	</Dialog.Content>
+</Dialog.Root>
 
 <style>
 	.lightbox {
@@ -56,9 +54,5 @@
 			(100dvh - 2rem) / var(--h),
 			max(100% - 14rem, (100dvh - 7rem) / var(--h))
 		);
-	}
-	:global(html:has(#card-zoom[open])) {
-		overflow: hidden;
-		scrollbar-gutter: stable;
 	}
 </style>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/svelte';
 	import {
 		ArrowUpRight01Icon,
@@ -11,6 +11,7 @@
 	} from '@hugeicons/core-free-icons';
 	import Tooltip from '#ui/components/Tooltip.svelte';
 	import { Button } from '#ui/components/ui/button/index.js';
+	import * as Dialog from '#ui/components/ui/dialog/index.js';
 	import { m } from '$paraglide/messages.js';
 	import { drawMark, flatten, type Base, type Mark, type Point, type Tool } from './capture.js';
 
@@ -34,7 +35,7 @@
 		['blur', BlurIcon, m.annotate_blur]
 	];
 
-	let dialog = $state<HTMLDialogElement>();
+	let open = $state(true);
 	let canvas = $state<HTMLCanvasElement>();
 	let boxWidth = $state(0);
 	let boxHeight = $state(0);
@@ -60,9 +61,8 @@
 		paint();
 	}
 
-	onMount(() => {
-		dialog?.showModal();
-		rebuild();
+	$effect(() => {
+		if (canvas) untrack(rebuild);
 	});
 
 	function point(e: PointerEvent): Point {
@@ -113,7 +113,7 @@
 
 	function done() {
 		result = marks;
-		dialog?.close();
+		open = false;
 	}
 
 	function onkeydown(e: KeyboardEvent) {
@@ -140,48 +140,56 @@
 	</Tooltip>
 {/snippet}
 
-<dialog
-	bind:this={dialog}
-	aria-label={m.annotate_label()}
-	onclose={() => (result ? ondone(result) : oncancel())}
-	{onkeydown}
-	class="m-0 size-full max-h-none max-w-none flex-col items-center gap-2 border-0 bg-transparent p-2 text-foreground backdrop:bg-black/80 open:flex sm:gap-3 sm:p-4"
+<Dialog.Root
+	bind:open
+	onOpenChangeComplete={(shown) => {
+		if (shown) return;
+		if (result) ondone(result);
+		else oncancel();
+	}}
 >
-	<div
-		role="toolbar"
-		aria-label={m.annotate_tools()}
-		class="flex max-w-full flex-wrap items-center justify-center gap-0.5 rounded-sm border bg-popover p-1 sm:gap-1"
+	<Dialog.Content
+		aria-label={m.annotate_label()}
+		{onkeydown}
+		overlayClass="bg-black/80"
+		class="top-0 left-0 flex size-full max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col items-center gap-2 overflow-hidden border-0 bg-transparent p-2 text-foreground sm:gap-3 sm:p-4"
 	>
-		<div class="flex items-center gap-0.5 sm:gap-1">
-			{#each TOOLS as [key, icon, label] (key)}
-				{@render button(icon, label(), () => (tool = key), tool === key)}
-			{/each}
-			<span class="mx-1 h-5 w-px bg-border" aria-hidden="true"></span>
-			{@render button(UndoIcon, m.annotate_undo(), undo)}
+		<div
+			role="toolbar"
+			aria-label={m.annotate_tools()}
+			class="flex max-w-full flex-wrap items-center justify-center gap-0.5 rounded-sm border bg-popover p-1 sm:gap-1"
+		>
+			<div class="flex items-center gap-0.5 sm:gap-1">
+				{#each TOOLS as [key, icon, label] (key)}
+					{@render button(icon, label(), () => (tool = key), tool === key)}
+				{/each}
+				<span class="mx-1 h-5 w-px bg-border" aria-hidden="true"></span>
+				{@render button(UndoIcon, m.annotate_undo(), undo)}
+			</div>
+			<div class="flex items-center gap-0.5 sm:gap-1">
+				<Button variant="ghost" size="sm" onclick={() => (open = false)}>{m.cancel()}</Button>
+				<Button size="sm" onclick={done}>{m.annotate_done()}</Button>
+			</div>
 		</div>
-		<div class="flex items-center gap-0.5 sm:gap-1">
-			<Button variant="ghost" size="sm" onclick={() => dialog?.close()}>{m.cancel()}</Button>
-			<Button size="sm" onclick={done}>{m.annotate_done()}</Button>
+		<p class="text-center text-xs text-foreground/80">{m.annotate_hint()}</p>
+		<div
+			bind:clientWidth={boxWidth}
+			bind:clientHeight={boxHeight}
+			class="flex min-h-0 w-full flex-1 items-center justify-center"
+		>
+			<canvas
+				bind:this={canvas}
+				{width}
+				{height}
+				style:width="{width * fit}px"
+				style:height="{height * fit}px"
+				aria-label={m.feedback_screenshot()}
+				class="cursor-crosshair touch-none border bg-background"
+				onpointerdown={down}
+				onpointermove={move}
+				onpointerup={up}
+				onpointercancel={up}
+			></canvas>
 		</div>
-	</div>
-	<p class="text-center text-xs text-foreground/80">{m.annotate_hint()}</p>
-	<div
-		bind:clientWidth={boxWidth}
-		bind:clientHeight={boxHeight}
-		class="flex min-h-0 w-full flex-1 items-center justify-center"
-	>
-		<canvas
-			bind:this={canvas}
-			{width}
-			{height}
-			style:width="{width * fit}px"
-			style:height="{height * fit}px"
-			aria-label={m.feedback_screenshot()}
-			class="cursor-crosshair touch-none border bg-background"
-			onpointerdown={down}
-			onpointermove={move}
-			onpointerup={up}
-			onpointercancel={up}
-		></canvas>
-	</div>
-</dialog>
+	</Dialog.Content>
+</Dialog.Root>

@@ -3,6 +3,7 @@
 	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import { CloudIcon, CloudOffIcon } from '@hugeicons/core-free-icons';
 	import type { Schemas } from '#ui';
+	import * as Menu from '#ui/components/ui/dropdown-menu/index.js';
 	import { href } from '$host';
 	import { m } from '$paraglide/messages.js';
 
@@ -15,17 +16,10 @@
 		me: Schemas['Me'];
 		logout: () => void;
 		status?: { live: boolean; label: string; href: string };
-		children?: Snippet<[string, () => void]>;
+		children?: Snippet<[Record<string, unknown>]>;
 	} = $props();
 
-	let menu = $state<HTMLElement>();
-
-	const uid = $props.id();
-	const id = `${uid}-menu`;
 	const initial = $derived(([...me.displayName.trim()][0] ?? '?').toUpperCase());
-	const close = () => menu?.hidePopover();
-	const item =
-		'flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none';
 </script>
 
 {#snippet signal(live: boolean, className: string)}
@@ -39,57 +33,57 @@
 	/>
 {/snippet}
 
-<button
-	type="button"
-	popovertarget={id}
-	data-private
-	class="relative flex-none cursor-pointer rounded-full transition-colors outline-none hover:ring-2 hover:ring-foreground/25 focus-visible:ring-2 focus-visible:ring-ring"
-	style:anchor-name="--{id}"
->
-	<span class="sr-only">{m.account_menu()}{status ? `, ${status.label}` : ''}</span>
-	{#if me.avatarUrl}
-		<img src={me.avatarUrl} alt="" class="size-8 rounded-full" />
-	{:else}
-		<span
-			aria-hidden="true"
-			class="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground"
-			>{initial}</span
-		>
-	{/if}
-	{#if status}
-		<span
-			class="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-background"
-			>{@render signal(status.live, 'size-3')}</span
-		>
-	{/if}
-</button>
-<div
-	bind:this={menu}
-	popover
-	{id}
-	aria-label={m.account_menu()}
-	class="w-56 max-w-[calc(100vw-1rem)] rounded-sm border bg-popover p-1 text-popover-foreground [position-area:block-end_span-inline-start] [position-try-fallbacks:flip-inline,flip-block,flip-block_flip-inline] supports-[position-area:block-end]:m-0 supports-[position-area:block-end]:my-1"
-	style:position-anchor="--{id}"
->
-	<div class="px-2 py-1.5">
-		<p class="eyebrow text-muted-foreground">{m.signed_in_as()}</p>
-		<p class="truncate text-sm font-semibold" data-private>{me.displayName}</p>
-	</div>
-	{#if status || children}
-		<div class="mt-1 border-t pt-1">
-			{#if status}
-				<a class={item} href={status.href} onclick={close}
-					>{@render signal(status.live, 'size-4 flex-none')}{status.label}</a
-				>
-			{/if}
-			{@render children?.(item, close)}
-		</div>
-	{/if}
-	<div class="mt-1 border-t pt-1">
-		<a class={item} href={href('/me')} onclick={close}>{m.me_title()}</a>
-		{#if me.isAdmin}
-			<a class={item} href={href('/admin')} onclick={close}>{m.nav_admin()}</a>
+{#snippet link(to: string, label: string, live?: boolean)}
+	<Menu.Item>
+		{#snippet child({ props })}
+			<a href={to} {...props}
+				>{#if live !== undefined}{@render signal(live, 'size-4 flex-none')}{/if}{label}</a
+			>
+		{/snippet}
+	</Menu.Item>
+{/snippet}
+
+<Menu.Root>
+	<Menu.Trigger
+		data-private
+		class="relative flex-none cursor-pointer rounded-full transition-colors outline-none hover:ring-2 hover:ring-foreground/25 focus-visible:ring-2 focus-visible:ring-ring"
+	>
+		<span class="sr-only">{m.account_menu()}{status ? `, ${status.label}` : ''}</span>
+		{#if me.avatarUrl}
+			<img src={me.avatarUrl} alt="" class="size-8 rounded-full" />
+		{:else}
+			<span
+				aria-hidden="true"
+				class="flex size-8 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground"
+				>{initial}</span
+			>
 		{/if}
-		<button type="button" class={item} onclick={logout}>{m.logout()}</button>
-	</div>
-</div>
+		{#if status}
+			<span
+				class="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-background"
+				>{@render signal(status.live, 'size-3')}</span
+			>
+		{/if}
+	</Menu.Trigger>
+	<Menu.Content align="end" aria-label={m.account_menu()} class="w-56">
+		<div class="px-2 py-1.5">
+			<p class="eyebrow text-muted-foreground">{m.signed_in_as()}</p>
+			<p class="truncate text-sm font-semibold" data-private>{me.displayName}</p>
+		</div>
+		{#if status || children}
+			<div class="mt-1 border-t pt-1">
+				{#if status}{@render link(status.href, status.label, status.live)}{/if}
+				{#if children}
+					<Menu.Item>
+						{#snippet child({ props })}{@render children(props)}{/snippet}
+					</Menu.Item>
+				{/if}
+			</div>
+		{/if}
+		<div class="mt-1 border-t pt-1">
+			{@render link(href('/me'), m.me_title())}
+			{#if me.isAdmin}{@render link(href('/admin'), m.nav_admin())}{/if}
+			<Menu.Item onSelect={logout}>{m.logout()}</Menu.Item>
+		</div>
+	</Menu.Content>
+</Menu.Root>

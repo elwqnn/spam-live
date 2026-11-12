@@ -4,6 +4,7 @@
 	import { goto, preloadData, pushState, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Button } from '#ui/components/ui/button/index.js';
+	import * as Dialog from '#ui/components/ui/dialog/index.js';
 	import { modalKind, pageUrl, type Modal } from '#ui/modal.js';
 	import { m } from '$paraglide/messages.js';
 	import { close as closePreview } from './CardPreview.svelte';
@@ -17,8 +18,13 @@
 		kept = page.state.modal ?? (page.shallow ? kept : undefined);
 		return kept;
 	});
-	const href = $derived(modal?.href);
+	let last: Modal | undefined;
+	const view = $derived.by(() => {
+		last = modal ?? last;
+		return last;
+	});
 	const shown = $derived(!!modal);
+	let heading = $state<string>();
 	let clicks = 0;
 	let leaving = false;
 
@@ -80,61 +86,47 @@
 		return () => (document.title = title);
 	});
 
-	const show: Attachment<HTMLDialogElement> = (node) => {
-		leaving = false;
-		if (!href) return;
-		closePreview();
-		if (!node.open) node.showModal();
-		const h1 = node.querySelector('h1');
-		if (h1) {
-			h1.id ||= 'page-modal-title';
-			node.setAttribute('aria-labelledby', h1.id);
-		} else node.removeAttribute('aria-labelledby');
-		node.scrollTo(0, 0);
-		reveal(node, new URL(href).hash);
-	};
-
-	function dismiss(e: MouseEvent & { currentTarget: HTMLDialogElement }) {
-		const r = e.currentTarget.getBoundingClientRect();
-		const out =
-			e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-		if (e.target === e.currentTarget && out) back();
-	}
+	const show =
+		(href: string): Attachment<HTMLElement> =>
+		(rows) => {
+			const node = rows.parentElement;
+			if (!node) return;
+			leaving = false;
+			closePreview();
+			const h1 = rows.querySelector('h1');
+			if (h1) h1.id ||= 'page-modal-title';
+			heading = h1?.id;
+			node.scrollTo(0, 0);
+			reveal(node, new URL(href).hash);
+		};
 </script>
 
 <svelte:body onclick={intercept} />
 <svelte:window onpopstate={() => (leaving = false)} />
 
-{#if modal}
-	<dialog
+<Dialog.Root
+	bind:open={
+		() => shown,
+		(open) => {
+			if (!open) back();
+		}
+	}
+>
+	<Dialog.Content
 		id="page-modal"
-		closedby="any"
-		oncancel={(e) => {
-			if (!e.cancelable) return;
-			e.preventDefault();
-			back();
-		}}
-		onclose={() => {
-			if (modal) back();
-		}}
-		onclick={dismiss}
-		{@attach show}
-		class="m-auto max-h-[calc(100dvh-2rem)] w-[min(100%-2rem,80rem)] max-w-none scroll-pt-16 overflow-x-hidden overflow-y-auto border bg-background p-0 text-foreground backdrop:bg-black/70 motion-safe:animate-in motion-safe:zoom-in-95 motion-safe:fade-in motion-safe:backdrop:animate-in motion-safe:backdrop:fade-in"
+		aria-labelledby={heading}
+		overlayClass="bg-black/70"
+		class="max-h-[calc(100dvh-2rem)] w-[min(100%-2rem,80rem)] max-w-none scroll-pt-16 overflow-x-hidden bg-background p-0 text-foreground"
 	>
 		<div class="sticky top-0 z-20 flex justify-end border-b bg-background px-(--gutter) py-3">
 			<Button variant="outline" size="sm" onclick={back}>{m.close()}</Button>
 		</div>
-		<div class="rows flex flex-col">
-			{#key modal.href}
-				{@render children(modal)}
+		{#if view}
+			{#key view.href}
+				<div class="rows flex flex-col" {@attach show(view.href)}>
+					{@render children(view)}
+				</div>
 			{/key}
-		</div>
-	</dialog>
-{/if}
-
-<style>
-	:global(html:has(#page-modal[open])) {
-		overflow: hidden;
-		scrollbar-gutter: stable;
-	}
-</style>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>

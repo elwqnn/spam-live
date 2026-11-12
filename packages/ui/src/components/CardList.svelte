@@ -77,7 +77,7 @@
 						<Switch
 							checked={shown}
 							class="in-[.stats-off]:border-foreground/25! in-[.stats-off]:bg-transparent! in-[.stats-off]:*:translate-x-0! in-[.stats-off]:*:bg-foreground!"
-							onclick={toggleStats}
+							onCheckedChange={toggleStats}
 						/>
 					</label>
 				{/if}

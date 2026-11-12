@@ -1,24 +1,15 @@
 <script lang="ts">
-	import type { HTMLButtonAttributes } from 'svelte/elements';
+	import type { ComponentProps } from 'svelte';
+	import { Switch } from '#ui/components/ui/switch/index.js';
 
 	let {
 		checked,
-		class: className,
+		onCheckedChange,
 		...rest
-	}: { checked: boolean } & Omit<HTMLButtonAttributes, 'type' | 'role'> = $props();
+	}: {
+		checked: boolean;
+		onCheckedChange: (checked: boolean) => void;
+	} & Omit<ComponentProps<typeof Switch>, 'checked' | 'onCheckedChange'> = $props();
 </script>
 
-<button
-	type="button"
-	role="switch"
-	aria-checked={checked}
-	class={[
-		'group relative h-5.5 w-9.5 flex-none cursor-pointer rounded-sm border border-foreground/25 transition-colors aria-checked:border-primary aria-checked:bg-primary',
-		className
-	]}
-	{...rest}
->
-	<span
-		class="absolute top-0.5 left-0.5 size-4 rounded-sm bg-foreground transition-[translate,background-color] duration-150 ease-out group-aria-checked:translate-x-4 group-aria-checked:bg-primary-foreground"
-	></span>
-</button>
+<Switch bind:checked={() => checked, onCheckedChange} {...rest} />

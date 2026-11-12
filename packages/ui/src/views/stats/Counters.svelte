@@ -6,6 +6,7 @@
 	import { art, href, queryHref } from '$host';
 	import CardThumb from '#ui/components/CardThumb.svelte';
 	import { Button, buttonVariants } from '#ui/components/ui/button/index.js';
+	import * as Dialog from '#ui/components/ui/dialog/index.js';
 	import { toggle } from '#ui/filter.js';
 	import { m } from '$paraglide/messages.js';
 	import { getLocale } from '$paraglide/runtime.js';
@@ -22,7 +23,7 @@
 	const number = new Intl.NumberFormat(getLocale());
 	const name = (id: string) => catalog.get(id)?.name ?? id.slice(0, 8);
 
-	let dialog = $state<HTMLDialogElement>();
+	let open = $state(false);
 	let query = $state('');
 	const options = $derived(
 		cards
@@ -71,8 +72,8 @@
 				<li>
 					<button
 						type="button"
-						commandfor="counters-picker"
-						command="show-modal"
+						aria-haspopup="dialog"
+						onclick={() => (open = true)}
 						aria-label={m.counters_add()}
 						class="grid aspect-[1432/2048] w-full place-items-center rounded-xs border border-dashed border-foreground/25 text-muted-foreground transition-colors hover:border-foreground/60 hover:text-foreground focus-visible:border-foreground/60 focus-visible:text-foreground focus-visible:outline-2 focus-visible:outline-offset-4"
 					>
@@ -90,66 +91,62 @@
 		{/if}
 	</div>
 	{#if against.length < MAX}
-		<dialog
-			bind:this={dialog}
-			id="counters-picker"
-			aria-labelledby="counters-picker-title"
-			closedby="any"
-			onclose={() => (query = '')}
-			class="mx-auto mt-0 mb-auto max-h-dvh w-full max-w-full flex-col border-b bg-popover p-0 text-popover-foreground backdrop:bg-black/60 open:flex sm:mt-[12vh] sm:max-h-[min(40rem,76vh)] sm:max-w-2xl sm:border"
+		<Dialog.Root
+			bind:open
+			onOpenChangeComplete={(isOpen) => {
+				if (!isOpen) query = '';
+			}}
 		>
-			<h2
-				id="counters-picker-title"
-				class="px-4 pt-4 pb-2 font-heading text-2xl font-normal tracking-tight"
+			<Dialog.Content
+				class="top-0 flex max-h-dvh w-full max-w-full translate-y-0 flex-col overflow-hidden border-0 border-b p-0 sm:top-[12vh] sm:max-h-[min(40rem,76vh)] sm:max-w-2xl sm:border"
 			>
-				{m.counters_picker()}
-			</h2>
-			<div class="flex items-center gap-3 border-b pr-2 pl-4">
-				<HugeiconsIcon
-					icon={Search01Icon}
-					aria-hidden="true"
-					class="size-4 shrink-0 text-muted-foreground"
-				/>
-				<input
-					type="search"
-					bind:value={query}
-					aria-label={m.counters_search()}
-					placeholder={m.counters_search()}
-					class="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
-				/>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					commandfor="counters-picker"
-					command="close"
-					aria-label={m.close()}
-				>
-					<HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" class="size-4" />
-				</Button>
-			</div>
-			<div class="min-h-0 flex-1 overflow-y-auto p-2" data-sveltekit-reset="false">
-				{#if shown.length}
-					<ul class="grid grid-cols-2 gap-1 sm:grid-cols-3">
-						{#each shown as option (option.card.id)}
-							<li>
-								<a
-									href={queryHref(page.url, { against: toggle(against, option.card.id) })}
-									onclick={() => dialog?.close()}
-									class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
-								>
-									{@render avatar(option.card.id, 'size-7')}
-									<span class="min-w-0 truncate">{option.label}</span>
-								</a>
-							</li>
-						{/each}
-					</ul>
-				{:else}
-					<p class="px-2 py-6 text-center text-sm text-muted-foreground">
-						{m.counters_no_match()}
-					</p>
-				{/if}
-			</div>
-		</dialog>
+				<Dialog.Title class="px-4 pt-4 pb-2">{m.counters_picker()}</Dialog.Title>
+				<div class="flex items-center gap-3 border-b pr-2 pl-4">
+					<HugeiconsIcon
+						icon={Search01Icon}
+						aria-hidden="true"
+						class="size-4 shrink-0 text-muted-foreground"
+					/>
+					<input
+						type="search"
+						bind:value={query}
+						aria-label={m.counters_search()}
+						placeholder={m.counters_search()}
+						class="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+					/>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						onclick={() => (open = false)}
+						aria-label={m.close()}
+					>
+						<HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" class="size-4" />
+					</Button>
+				</div>
+				<div class="min-h-0 flex-1 overflow-y-auto p-2" data-sveltekit-reset="false">
+					{#if shown.length}
+						<ul class="grid grid-cols-2 gap-1 sm:grid-cols-3">
+							{#each shown as option (option.card.id)}
+								<li>
+									<a
+										href={queryHref(page.url, { against: toggle(against, option.card.id) })}
+										onclick={() => (open = false)}
+										class="flex items-center gap-2 rounded-sm px-2 py-1.5 text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+									>
+										{@render avatar(option.card.id, 'size-7')}
+										<span class="min-w-0 truncate">{option.label}</span>
+									</a>
+								</li>
+							{/each}
+						</ul>
+					{:else}
+						<p class="px-2 py-6 text-center text-sm text-muted-foreground">
+							{m.counters_no_match()}
+						</p>
+					{/if}
+				</div>
+			</Dialog.Content>
+		</Dialog.Root>
 	{/if}
 	{#if !data}
 		<p class="px-(--gutter) pb-8 text-sm text-muted-foreground">{m.counters_empty()}</p>

@@ -47,6 +47,7 @@
 
 	let mac = $state(false);
 	let single = $state(true);
+	let shortcuts = $state(false);
 	let palette = $state<ReturnType<typeof CommandPalette>>();
 	let feedback = $state<ReturnType<typeof FeedbackDialog>>();
 	let head = $state(0);
@@ -137,7 +138,7 @@
 	}
 
 	function onkeydown(e: KeyboardEvent) {
-		if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+		if (e.defaultPrevented || document.querySelector('[data-slot="dialog-content"]')) return;
 		const action = shortcut(e, mac, single);
 		if (!action) return;
 		e.preventDefault();
@@ -145,8 +146,7 @@
 			action === 'search' && document.querySelector<HTMLElement>('main input[type="search"]');
 		if (search) search.focus();
 		else if (action === 'palette' || action === 'search') palette?.open();
-		else if (action === 'help')
-			document.querySelector<HTMLDialogElement>('#shortcuts')?.showModal();
+		else if (action === 'help') shortcuts = true;
 		else if (action === 'feedback') feedback?.open();
 		else goto(download);
 	}
@@ -251,7 +251,7 @@
 			</footer>
 		</div>
 	</div>
-	<Dialog id="shortcuts" title={m.shortcuts_title()}>
+	<Dialog id="shortcuts" title={m.shortcuts_title()} bind:open={shortcuts}>
 		<dl class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-6 gap-y-2.5 text-sm">
 			<dt class="flex items-center gap-1"><kbd>{mac ? 'Cmd' : 'Ctrl'}</kbd><kbd>K</kbd></dt>
 			<dd>{m.shortcut_palette()}</dd>
@@ -266,14 +266,10 @@
 		</dl>
 		<div class="mt-5 flex items-center gap-3 border-t pt-4">
 			<span id="shortcuts-single" class="flex-1 text-sm">{m.shortcut_single()}</span>
-			<Switch
-				checked={single}
-				aria-labelledby="shortcuts-single"
-				onclick={() => setSingle(!single)}
-			/>
+			<Switch checked={single} aria-labelledby="shortcuts-single" onCheckedChange={setSingle} />
 		</div>
 		<div class="mt-5 flex justify-end">
-			<Button variant="ghost" size="sm" commandfor="shortcuts" command="close">{m.close()}</Button>
+			<Button variant="ghost" size="sm" onclick={() => (shortcuts = false)}>{m.close()}</Button>
 		</div>
 	</Dialog>
 	<FeedbackDialog bind:this={feedback} me={data.me} post={writes.feedback} />

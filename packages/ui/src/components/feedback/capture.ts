@@ -10,6 +10,8 @@ const RED = '#ef4444';
 const YELLOW = 'rgba(250, 204, 21, 0.35)';
 const STICKY = 'data-shot-sticky';
 const BOX = 'data-shot-box';
+const LAYERS =
+	'[data-slot="dialog-overlay"], [data-slot="dialog-content"], [data-slot="tooltip-content"], [data-slot="dropdown-menu-content"]';
 const MARGIN = 100;
 const QUALITIES = [0.9, 0.75, 0.6, 0.45];
 const REDRAWS = 3;
@@ -152,7 +154,7 @@ export async function capture(): Promise<Base> {
 				!node.parentElement?.hasAttribute(BOX) &&
 				!(
 					node instanceof Element &&
-					((popover && node.matches(':popover-open')) || node.matches('dialog[open]'))
+					((popover && node.matches(':popover-open')) || node.matches(LAYERS))
 				),
 			onCloneEachNode: fix
 		});

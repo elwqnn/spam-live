@@ -21,6 +21,9 @@ export type Writes = {
 
 export const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+export const closeDialog = (node: Element) =>
+	node.closest('[data-slot="dialog-content"]')?.dispatchEvent(new Event('close'));
+
 export function submit(
 	run: (data: FormData) => Promise<unknown>,
 	done: (error: string | null) => void,
@@ -38,7 +41,7 @@ export function submit(
 		} catch (err) {
 			error = message(err);
 		}
-		(by?.closest('dialog') ?? form.closest('dialog'))?.close();
+		closeDialog(by ?? form);
 		done(error);
 		if (error) return;
 		form.closest('details')?.removeAttribute('open');

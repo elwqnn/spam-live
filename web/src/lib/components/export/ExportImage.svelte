@@ -21,6 +21,7 @@
 	const LABELS = { wide: m.export_wide, vertical: m.export_vertical, square: m.export_square };
 	const js = hydrated();
 
+	let open = $state(false);
 	let shown = $state(false);
 	let size = $state.raw<Size>(SIZES[0]);
 	let transparent = $state(false);
@@ -74,12 +75,11 @@
 <Button
 	variant="outline"
 	size="sm"
-	commandfor={ID}
-	command="show-modal"
-	onclick={() => (shown = true)}
+	aria-haspopup="dialog"
+	onclick={() => (shown = open = true)}
 	{...js.lock()}><HugeiconsIcon icon={ImageDownloadIcon} />{m.export_image()}</Button
 >
-<Dialog id={ID} title={m.export_image()} class="max-w-3xl">
+<Dialog id={ID} title={m.export_image()} class="max-w-3xl" bind:open>
 	<div class="grid gap-4">
 		<div class="flex flex-wrap items-center gap-x-6 gap-y-3">
 			<div
@@ -107,7 +107,7 @@
 				<Switch
 					checked={transparent}
 					aria-labelledby="{ID}-transparent"
-					onclick={() => (transparent = !transparent)}
+					onCheckedChange={(on) => (transparent = on)}
 				/>
 				<span id="{ID}-transparent" class="text-sm">{m.export_transparent()}</span>
 			</div>
@@ -132,7 +132,7 @@
 			<p role="alert" class="text-sm text-destructive">{m.export_error()}</p>
 		{/if}
 		<div class="flex justify-end gap-2">
-			<Button variant="ghost" size="sm" commandfor={ID} command="close">{m.close()}</Button>
+			<Button variant="ghost" size="sm" onclick={() => (open = false)}>{m.close()}</Button>
 			<Button size="sm" onclick={download} disabled={!node || status === 'busy'}
 				><HugeiconsIcon icon={Download04Icon} />{status === 'busy'
 					? m.export_rendering()

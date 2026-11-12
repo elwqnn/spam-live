@@ -9,6 +9,7 @@
 	import Time from '@spam-live/ui/components/Time.svelte';
 	import { Badge } from '@spam-live/ui/components/ui/badge/index.js';
 	import { Button, buttonVariants } from '@spam-live/ui/components/ui/button/index.js';
+	import { DialogClose } from '@spam-live/ui/components/ui/dialog/index.js';
 	import { Input } from '@spam-live/ui/components/ui/input/index.js';
 	import * as Table from '@spam-live/ui/components/ui/table/index.js';
 	import TitleRow from '@spam-live/ui/components/TitleRow.svelte';
@@ -131,7 +132,7 @@
 		<p class="row text-sm text-muted-foreground">{m.admin_no_reports()}</p>
 	{/if}
 {:else if data.tab === 'users'}
-	<form method="POST" use:enhance={closeAfter} class="grid gap-3 row *:max-w-md">
+	<form id="admin-users" method="POST" use:enhance={closeAfter} class="grid gap-3 row *:max-w-md">
 		<p class="text-sm text-muted-foreground">{m.admin_users_text()}</p>
 		<button type="submit" disabled hidden aria-hidden="true"></button>
 		<label class="grid gap-1.5 text-sm">
@@ -153,9 +154,12 @@
 			>
 				<p class="mb-4 text-sm">{m.admin_ban_text()}</p>
 				<div class="flex justify-end gap-2">
-					<Button variant="ghost" commandfor="ban-user" command="close">{m.cancel()}</Button>
-					<Button type="submit" variant="destructive" formaction={formAction(page.url, 'ban')}
-						>{m.admin_ban()}</Button
+					<DialogClose class={buttonVariants({ variant: 'ghost' })}>{m.cancel()}</DialogClose>
+					<Button
+						type="submit"
+						form="admin-users"
+						variant="destructive"
+						formaction={formAction(page.url, 'ban')}>{m.admin_ban()}</Button
 					>
 				</div>
 			</Dialog>

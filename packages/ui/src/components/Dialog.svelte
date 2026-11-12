@@ -1,34 +1,42 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import type { ComponentProps, Snippet } from 'svelte';
+	import * as D from '#ui/components/ui/dialog/index.js';
 	import { Button, type ButtonVariant } from '#ui/components/ui/button/index.js';
-	import { cn } from '#ui/utils.js';
 
 	let {
 		id,
 		label,
 		title,
 		variant = 'ghost',
-		class: className,
-		children
+		open = $bindable(false),
+		children,
+		...rest
 	}: {
 		id: string;
 		label?: string;
 		title: string;
 		variant?: ButtonVariant;
-		class?: string;
+		open?: boolean;
 		children: Snippet;
-	} = $props();
+	} & Omit<ComponentProps<typeof D.Content>, 'id' | 'children'> = $props();
+
+	function onsubmit(e: SubmitEvent) {
+		const by = e.submitter as HTMLButtonElement | null;
+		const form = e.target as HTMLFormElement;
+		if ((by?.hasAttribute('formmethod') ? by.formMethod : form.method) !== 'dialog') return;
+		e.preventDefault();
+		open = false;
+	}
 </script>
 
-{#if label}<Button {variant} size="sm" commandfor={id} command="show-modal">{label}</Button>{/if}
-<dialog
-	{id}
-	aria-labelledby="{id}-title"
-	class={cn(
-		'm-auto w-[calc(100%-2rem)] max-w-md border bg-popover p-6 text-popover-foreground backdrop:bg-black/60',
-		className
-	)}
->
-	<h2 id="{id}-title" class="mb-3 font-heading text-2xl font-normal tracking-tight">{title}</h2>
-	{@render children()}
-</dialog>
+<D.Root bind:open>
+	{#if label}
+		<D.Trigger>
+			{#snippet child({ props })}<Button {variant} size="sm" {...props}>{label}</Button>{/snippet}
+		</D.Trigger>
+	{/if}
+	<D.Content {id} onclose={() => (open = false)} {onsubmit} {...rest}>
+		<D.Title class="mb-3">{title}</D.Title>
+		{@render children()}
+	</D.Content>
+</D.Root>

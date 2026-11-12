@@ -1,5 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import type { SubmitFunction } from '$app/forms';
+import { closeDialog } from '@spam-live/ui/writes.js';
 
 export * from '@spam-live/ui';
 export { apiBase, art, client, href, loginHref, queryHref, writes } from './host.js';
@@ -16,7 +17,7 @@ export function result(key: string, res: { error?: unknown; response: Response }
 export const closeAfter: SubmitFunction =
 	({ submitter }) =>
 	async ({ result, update, formElement }) => {
-		(submitter?.closest('dialog') ?? formElement.closest('dialog'))?.close();
+		closeDialog(submitter ?? formElement);
 		if (result.type === 'success') formElement.closest('details')?.removeAttribute('open');
 		await update();
 	};
