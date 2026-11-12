@@ -14,12 +14,21 @@
 	const hours = $derived(steam?.hourly.map((h) => h.max ?? null) ?? []);
 	const trend = $derived(
 		hours.some((v) => v != null)
-			? sparkPath(hours, [0, Math.max(1, ...hours.filter((v) => v != null))], 100, 32)
+			? sparkPath(hours, [0, 1.25 * Math.max(1, ...hours.filter((v) => v != null))], 100, 32)
 			: ''
+	);
+	const area = $derived(
+		trend.replace(
+			/M([\d.]+) ([\d.]+)((?:L[\d.]+ [\d.]+)*)(?:h0)?/g,
+			(_, x, y, rest) => `M${x} 32L${x} ${y}${rest}V32Z`
+		)
 	);
 </script>
 
-<section aria-labelledby="players-title" class={cn('flex flex-col gap-3 p-(--gutter)', className)}>
+<section
+	aria-labelledby="players-title"
+	class={cn('relative isolate flex flex-col gap-3 p-(--gutter)', className)}
+>
 	<div class="flex items-baseline justify-between gap-3">
 		<h2 id="players-title" class="eyebrow text-muted-foreground">
 			{m.dashboard_players_title()}
@@ -53,14 +62,14 @@
 		<svg
 			viewBox="0 0 100 32"
 			preserveAspectRatio="none"
-			class="mt-auto h-8 w-full overflow-visible text-muted-foreground/60"
-			role="img"
-			aria-label={m.analytics_steam_players()}
+			class="pointer-events-none absolute inset-0 -z-10 size-full"
+			aria-hidden="true"
 		>
+			<path d={area} class="fill-foreground/[0.03]" />
 			<path
 				d={trend}
 				fill="none"
-				stroke="currentColor"
+				class="stroke-foreground/10"
 				stroke-width="1.5"
 				stroke-linecap="round"
 				stroke-linejoin="round"
