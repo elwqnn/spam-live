@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shortcut, type Press } from './shortcut';
+import { shortcut, sidebarKey, type Press } from './shortcut';
 
 const press = (key: string, more: Partial<Press> = {}): Press => ({
 	key,
@@ -80,5 +80,35 @@ describe('shortcut', () => {
 	it('ignores keys during IME composition', () => {
 		expect(shortcut(press('d', { isComposing: true }), false, true)).toBeNull();
 		expect(shortcut(press('k', { ctrlKey: true, isComposing: true }), false, true)).toBeNull();
+	});
+});
+
+describe('sidebarKey', () => {
+	it('toggles the sidebar with Ctrl+B, or Cmd+B on macOS', () => {
+		expect(sidebarKey(press('b', { ctrlKey: true }), false)).toBe(true);
+		expect(sidebarKey(press('B', { ctrlKey: true }), false)).toBe(true);
+		expect(sidebarKey(press('b', { metaKey: true }), true)).toBe(true);
+		expect(sidebarKey(press('b', { metaKey: true }), false)).toBe(false);
+		expect(sidebarKey(press('b', { ctrlKey: true }), true)).toBe(false);
+	});
+
+	it('needs the modifier and no other modifier', () => {
+		expect(sidebarKey(press('b'), false)).toBe(false);
+		expect(sidebarKey(press('b', { ctrlKey: true, shiftKey: true }), false)).toBe(false);
+		expect(sidebarKey(press('b', { ctrlKey: true, altKey: true }), false)).toBe(false);
+		expect(sidebarKey(press('b', { ctrlKey: true, metaKey: true }), false)).toBe(false);
+		expect(sidebarKey(press('k', { ctrlKey: true }), false)).toBe(false);
+	});
+
+	it('works in text fields but not in rich text editors', () => {
+		for (const tagName of ['INPUT', 'TEXTAREA', 'SELECT'])
+			expect(sidebarKey(press('b', { ctrlKey: true, target: { tagName } }), false)).toBe(true);
+		const rich = { tagName: 'DIV', isContentEditable: true };
+		expect(sidebarKey(press('b', { ctrlKey: true, target: rich }), false)).toBe(false);
+		expect(sidebarKey(press('b', { ctrlKey: true, target: null }), false)).toBe(true);
+	});
+
+	it('ignores keys during IME composition', () => {
+		expect(sidebarKey(press('b', { ctrlKey: true, isComposing: true }), false)).toBe(false);
 	});
 });

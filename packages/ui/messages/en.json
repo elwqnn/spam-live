@@ -755,5 +755,27 @@
 	"damage_taken": "Mean damage taken",
 	"hp_curve": "HP per turn",
 	"hp_mine": "Me",
-	"hp_opponent": "Opponent"
+	"hp_opponent": "Opponent",
+	"sidebar_toggle": "Show or hide the sidebar",
+	"sidebar_label": "Sidebar",
+	"sidebar_mobile": "The links of the app.",
+	"sidebar_pinned": "Pinned decks",
+	"sidebar_recent": "Recent",
+	"sidebar_drafts": "My drafts",
+	"sidebar_unpin": "Unpin {name}",
+	"sidebar_close": "Close {name}",
+	"sidebar_last_match": "Last match",
+	"sidebar_cards": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} card",
+				"countPlural=*": "{count} cards"
+			}
+		}
+	],
+	"deck_pin": "Pin",
+	"shortcut_pin_move": "Move a pinned deck up or down",
+	"settings_open_site": "Open the site"
 }

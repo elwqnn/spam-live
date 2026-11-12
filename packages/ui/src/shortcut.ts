@@ -33,3 +33,11 @@ export function shortcut(e: Press, mac: boolean, single: boolean): Shortcut | nu
 	if (!single || e.ctrlKey || e.altKey || e.metaKey || editable(e.target)) return null;
 	return KEYS.get(e.key) ?? null;
 }
+
+export function sidebarKey(e: Press, mac: boolean): boolean {
+	if (e.isComposing) return false;
+	const target = e.target as { isContentEditable?: boolean } | null;
+	if (target?.isContentEditable) return false;
+	const [mod, other] = mac ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey];
+	return mod && !other && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b';
+}

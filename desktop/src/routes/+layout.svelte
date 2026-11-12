@@ -1,41 +1,30 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import {
-		Analytics01Icon,
-		ArrowUpRight01Icon,
-		BookOpen01Icon,
-		Cards01Icon,
-		DashboardSquare01Icon,
-		Layers01Icon,
-		Message01Icon,
-		RefreshIcon,
-		Settings01Icon
-	} from '@hugeicons/core-free-icons';
+	import { ArrowDown02Icon, ArrowUp02Icon } from '@hugeicons/core-free-icons';
 	import { invoke, isTauri } from '@tauri-apps/api/core';
 	import { goto, invalidateAll, onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { Path } from '$app/types';
-	import AccountMenu from '@spam-live/ui/components/AccountMenu.svelte';
 	import CardPreview from '@spam-live/ui/components/CardPreview.svelte';
 	import CommandPalette from '@spam-live/ui/components/CommandPalette.svelte';
 	import Dialog from '@spam-live/ui/components/Dialog.svelte';
 	import Switch from '@spam-live/ui/components/Switch.svelte';
-	import Tooltip from '@spam-live/ui/components/Tooltip.svelte';
 	import FeedbackDialog from '@spam-live/ui/components/feedback/FeedbackDialog.svelte';
-	import Logo from '@spam-live/ui/components/Logo.svelte';
 	import PageModal from '@spam-live/ui/components/PageModal.svelte';
 	import { Button } from '@spam-live/ui/components/ui/button/index.js';
+	import * as Sidebar from '@spam-live/ui/components/ui/sidebar/index.js';
 	import { masks } from '@spam-live/ui/art.js';
-	import { isMac, shortcut } from '@spam-live/ui/shortcut.js';
+	import { isMac, shortcut, sidebarKey } from '@spam-live/ui/shortcut.js';
 	import { viewTransition } from '@spam-live/ui/transition.js';
+	import AppSidebar from '#lib/AppSidebar.svelte';
 	import TitleBar from '#lib/TitleBar.svelte';
-	import { keyMove, mouseMove, siteUrl, target, uploaderState, type Move } from '#lib/app.js';
-	import { href, writes } from '#lib/host.js';
+	import { keyMove, mouseMove, target, type Move } from '#lib/app.js';
+	import { writes } from '#lib/host.js';
 	import { uploader, watch } from '#lib/uploader.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale, locales, setLocale } from '#lib/paraglide/runtime.js';
+	import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 	import './layout.css';
 	import CardPage from './cards/[id]/+page.svelte';
 	import DeckPage from './decks/[id]/+page.svelte';
@@ -45,52 +34,15 @@
 
 	let { children, data }: LayoutProps = $props();
 
-	const nav = [
-		['/', m.dashboard_title, DashboardSquare01Icon],
-		['/decks', m.nav_decks, Layers01Icon],
-		['/cards', m.nav_cards, Cards01Icon],
-		['/stats', m.nav_stats, Analytics01Icon],
-		['/glossary', m.nav_glossary, BookOpen01Icon]
-	] as const;
-	const STATES = {
-		watching: m.desktop_state_watching,
-		unlinked: m.desktop_state_unlinked,
-		linking: m.desktop_state_linking,
-		folder: m.desktop_state_folder,
-		offline: m.desktop_state_offline,
-		error: m.desktop_state_error
-	};
-
 	const tauri = isTauri();
 	let mac = $state(false);
 	let single = $state(true);
 	let shortcuts = $state(false);
 	let online = $state(true);
+	let open = $state(storedOpen());
 	let palette = $state<ReturnType<typeof CommandPalette>>();
 	let feedback = $state<ReturnType<typeof FeedbackDialog>>();
-	const settings = href('/settings');
-	const upload = $derived(uploaderState(uploader.status, online));
-	const status = $derived(
-		upload
-			? {
-					live: upload === 'watching',
-					label: `${m.desktop_uploader()}: ${STATES[upload]()}`,
-					href: settings
-				}
-			: undefined
-	);
-	const update = $derived(
-		!uploader.status?.ready && (uploader.status?.update || uploader.status?.manual)
-	);
 	const retry = $derived(!data.me && data.meFailed && !!uploader.status?.linked);
-	const item =
-		'flex items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground [&_svg]:size-4';
-
-	function current(path: string) {
-		const at = page.url.pathname;
-		const to = href(path);
-		return at === to || (path !== '/' && at.startsWith(`${to}/`)) ? 'page' : undefined;
-	}
 
 	function reload() {
 		online = navigator.onLine;
@@ -112,18 +64,21 @@
 		watch();
 	});
 
-	function restart() {
-		invoke('restart').catch(() => goto(settings));
+	function storedOpen() {
+		try {
+			return localStorage.getItem('sidebar') !== 'closed';
+		} catch {
+			return true;
+		}
 	}
 
-	async function login() {
-		await invoke('pair').catch(() => undefined);
-		await goto(settings);
-	}
-
-	async function logout() {
-		await writes.logout().catch(() => undefined);
-		await goto(href('/'), { invalidateAll: true });
+	function setOpen(value: boolean) {
+		open = value;
+		try {
+			localStorage.setItem('sidebar', value ? 'open' : 'closed');
+		} catch {
+			return;
+		}
 	}
 
 	function setSingle(on: boolean) {
@@ -150,6 +105,10 @@
 			return move(to);
 		}
 		if (document.querySelector('[data-slot="dialog-content"]')) return;
+		if (sidebarKey(e, mac)) {
+			e.preventDefault();
+			return setOpen(!open);
+		}
 		const action = shortcut(e, mac, single);
 		if (!action || action === 'download') return;
 		e.preventDefault();
@@ -160,7 +119,6 @@
 		else if (action === 'help') shortcuts = true;
 		else feedback?.open();
 	}
-
 	function onmouseup(e: MouseEvent) {
 		const to = mouseMove(e.button);
 		if (!to) return;
@@ -204,27 +162,27 @@
 	<title>{m.site_name()}</title>
 </svelte:head>
 
-{#snippet updateItem(props: Record<string, unknown>)}
-	<a {...props} href={settings}>{m.desktop_state_update()}</a>
-{/snippet}
-
 <div class="contents" style={masks()}>
 	{#if tauri}
 		<TitleBar />
 	{/if}
-	<div class="flex min-h-[calc(100dvh-var(--head))] overflow-x-clip">
-		<aside
-			class="sticky top-(--head) flex h-[calc(100dvh-var(--head))] w-56 flex-none flex-col overflow-y-auto border-r [view-transition-name:site-header]"
+	<Sidebar.Provider
+		bind:open
+		onOpenChange={setOpen}
+		class="min-h-[calc(100dvh-var(--head))] overflow-x-clip"
+	>
+		<AppSidebar
+			me={data.me}
+			drafts={data.drafts}
+			cards={data.allCards}
+			{online}
+			{retry}
+			{mac}
+			{single}
+			onsearch={() => palette?.open()}
+			onfeedback={() => feedback?.open()}
 		>
-			{#if !tauri}
-				<a
-					href={href('/')}
-					class="flex items-center gap-2.5 px-5 pt-5 pb-2 text-[17px] font-semibold tracking-wide"
-					><Logo class="size-6" /><span>SPAM<span class="text-muted-foreground">.live</span></span
-					></a
-				>
-			{/if}
-			<div class="grid px-3 pt-3 pb-3 [&>button]:justify-start [&>button_kbd]:ml-auto">
+			{#snippet search()}
 				<CommandPalette
 					bind:this={palette}
 					{mac}
@@ -232,107 +190,13 @@
 					onlanguage={setLocale}
 					onfeedback={() => feedback?.open()}
 				/>
-			</div>
-			<nav class="grid gap-0.5 px-3">
-				{#each nav as [path, label, icon] (path)}
-					<a class={item} href={href(path)} aria-current={current(path)}
-						><HugeiconsIcon {icon} aria-hidden="true" />{label()}</a
-					>
-				{/each}
-			</nav>
-			<div class="mt-auto grid gap-2 border-t px-3 py-4">
-				{#if uploader.status?.ready}
-					<Button variant="outline" size="sm" class="justify-start" onclick={restart}
-						><HugeiconsIcon icon={RefreshIcon} />{m.desktop_state_ready()}</Button
-					>
-				{/if}
-				<Button
-					variant="outline"
-					size="sm"
-					class="justify-start text-muted-foreground hover:text-foreground"
-					aria-haspopup="dialog"
-					aria-keyshortcuts={single ? 'f' : undefined}
-					onclick={() => feedback?.open()}
-					><HugeiconsIcon icon={Message01Icon} />{m.feedback_title()}<kbd
-						aria-hidden="true"
-						class="key-hint ml-auto in-[.keys-off]:hidden">F</kbd
-					></Button
-				>
-				<a class={item} href={settings} aria-current={current('/settings')}
-					><HugeiconsIcon icon={Settings01Icon} aria-hidden="true" />{m.desktop_settings()}</a
-				>
-				{#if data.me}
-					<div class="flex min-w-0 items-center gap-2.5 px-1 pt-1">
-						<AccountMenu
-							me={data.me}
-							{logout}
-							{status}
-							children={update ? updateItem : undefined}
-						/>
-						<span class="truncate text-sm" data-private>{data.me.displayName}</span>
-					</div>
-				{:else if retry}
-					<Tooltip content={m.desktop_account_failed()}>
-						{#snippet children(tip)}
-							<Button variant="outline" size="sm" onclick={() => invalidateAll()} {...tip}
-								><HugeiconsIcon icon={RefreshIcon} />{m.desktop_account_retry()}</Button
-							>
-						{/snippet}
-					</Tooltip>
-				{:else if uploader.status && !uploader.status.linked}
-					<Button variant="outline" size="sm" onclick={login}>{m.desktop_login()}</Button>
-				{/if}
-			</div>
-		</aside>
-
-		<div class="rows flex min-w-0 flex-1 flex-col">
-			<main class="rows flex flex-1 flex-col">
-				{@render children()}
-			</main>
-
-			<div class="band" aria-hidden="true"></div>
-
-			<footer class="flex flex-wrap items-center gap-x-5 gap-y-3 px-(--gutter) py-6">
-				<p class="basis-full text-[13px] text-muted-foreground sm:basis-auto">
-					{m.desktop_disclaimer()}
-				</p>
-				<a
-					class="eyebrow text-muted-foreground transition-colors hover:text-foreground"
-					href={href('/privacy')}>{m.footer_privacy()}</a
-				>
-				<a
-					class="eyebrow text-muted-foreground transition-colors hover:text-foreground"
-					href={href('/credits')}>{m.credits()}</a
-				>
-				{#if page.url.pathname !== settings}
-					<a
-						class="eyebrow text-muted-foreground transition-colors hover:text-foreground"
-						href={siteUrl(page.url.pathname + page.url.search, getLocale())}
-						target="_blank"
-						rel="external"
-						>{m.desktop_open_site()}
-						<HugeiconsIcon
-							icon={ArrowUpRight01Icon}
-							aria-hidden="true"
-							class="inline size-[1em] align-[-0.125em]"
-						/></a
-					>
-				{/if}
-				<div class="flex items-center gap-3 sm:ml-auto">
-					<span class="sr-only">{m.language()}</span>
-					{#each locales as locale (locale)}
-						<button
-							type="button"
-							lang={locale}
-							aria-pressed={locale === getLocale()}
-							class="cursor-pointer eyebrow text-muted-foreground transition-colors hover:text-foreground aria-pressed:text-foreground"
-							onclick={() => setLocale(locale)}>{locale}</button
-						>
-					{/each}
-				</div>
-			</footer>
-		</div>
-	</div>
+			{/snippet}
+		</AppSidebar>
+		<main class="rows flex min-w-0 flex-1 flex-col">
+			<Sidebar.Trigger class="m-2 self-start md:hidden" />
+			{@render children()}
+		</main>
+	</Sidebar.Provider>
 	<Dialog id="shortcuts" title={m.shortcuts_title()} bind:open={shortcuts}>
 		<dl class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-6 gap-y-2.5 text-sm">
 			<dt class="flex items-center gap-1"><kbd>{mac ? 'Cmd' : 'Ctrl'}</kbd><kbd>K</kbd></dt>
@@ -343,6 +207,14 @@
 			<dd>{m.feedback_title()}</dd>
 			<dt><kbd>?</kbd></dt>
 			<dd>{m.shortcut_help()}</dd>
+			<dt class="flex items-center gap-1"><kbd>{mac ? 'Cmd' : 'Ctrl'}</kbd><kbd>B</kbd></dt>
+			<dd>{m.sidebar_toggle()}</dd>
+			<dt class="flex items-center gap-1">
+				<kbd>{mac ? 'Option' : 'Alt'}</kbd><kbd
+					><HugeiconsIcon icon={ArrowUp02Icon} class="size-3" aria-hidden="true" /></kbd
+				><kbd><HugeiconsIcon icon={ArrowDown02Icon} class="size-3" aria-hidden="true" /></kbd>
+			</dt>
+			<dd>{m.shortcut_pin_move()}</dd>
 		</dl>
 		<div class="mt-5 flex items-center gap-3 border-t pt-4">
 			<span id="shortcuts-single" class="flex-1 text-sm">{m.shortcut_single()}</span>

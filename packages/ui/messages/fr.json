@@ -755,5 +755,27 @@
 	"damage_taken": "Dégâts subis moyens",
 	"hp_curve": "PV par tour",
 	"hp_mine": "Moi",
-	"hp_opponent": "Adversaire"
+	"hp_opponent": "Adversaire",
+	"sidebar_toggle": "Afficher ou masquer la barre latérale",
+	"sidebar_label": "Barre latérale",
+	"sidebar_mobile": "Les liens de l'application.",
+	"sidebar_pinned": "Decks épinglés",
+	"sidebar_recent": "Récents",
+	"sidebar_drafts": "Mes brouillons",
+	"sidebar_unpin": "Désépingler {name}",
+	"sidebar_close": "Fermer {name}",
+	"sidebar_last_match": "Dernier match",
+	"sidebar_cards": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} carte",
+				"countPlural=*": "{count} cartes"
+			}
+		}
+	],
+	"deck_pin": "Épingler",
+	"shortcut_pin_move": "Monter ou descendre un deck épinglé",
+	"settings_open_site": "Ouvrir le site"
 }

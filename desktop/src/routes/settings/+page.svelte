@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { HugeiconsIcon } from '@hugeicons/svelte';
+	import { ArrowUpRight01Icon } from '@hugeicons/core-free-icons';
 	import { invoke } from '@tauri-apps/api/core';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
@@ -9,7 +11,7 @@
 	import { Badge } from '@spam-live/ui/components/ui/badge/index.js';
 	import { Button } from '@spam-live/ui/components/ui/button/index.js';
 	import { Input } from '@spam-live/ui/components/ui/input/index.js';
-	import type { Status } from '#lib/app.js';
+	import { siteUrl, type Status } from '#lib/app.js';
 	import { href, writes } from '#lib/host.js';
 	import { uploader } from '#lib/uploader.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
@@ -40,6 +42,7 @@
 		revoked: m.desktop_notice_revoked
 	};
 	const title = 'font-heading text-2xl font-normal tracking-tight';
+	const link = 'eyebrow text-muted-foreground transition-colors hover:text-foreground';
 
 	const status = $derived(uploader.status);
 	let path = $state('');
@@ -255,11 +258,26 @@
 					</div>
 				</section>
 
-				{#if status}
-					<p class="text-xs text-muted-foreground tabular-nums">
-						{m.desktop_version({ version: status.version })}
-					</p>
-				{/if}
+				<section class="grid gap-3">
+					{#if status}
+						<p class="text-xs text-muted-foreground tabular-nums">
+							{m.desktop_version({ version: status.version })}
+						</p>
+					{/if}
+					<p class="text-[13px] text-muted-foreground">{m.desktop_disclaimer()}</p>
+					<div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+						<a class={link} href={href('/privacy')}>{m.footer_privacy()}</a>
+						<a class={link} href={href('/credits')}>{m.credits()}</a>
+						<a class={link} href={siteUrl('/', getLocale())} target="_blank" rel="external"
+							>{m.settings_open_site()}
+							<HugeiconsIcon
+								icon={ArrowUpRight01Icon}
+								aria-hidden="true"
+								class="inline size-[1em] align-[-0.125em]"
+							/></a
+						>
+					</div>
+				</section>
 			</div>
 		</div>
 	</div>
