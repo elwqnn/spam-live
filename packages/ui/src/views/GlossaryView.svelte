@@ -4,7 +4,8 @@
 	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import { Link04Icon } from '@hugeicons/core-free-icons';
 	import { entryName, fold, glossaryAnchor } from '#ui';
-	import { art, href, queryHref } from '$host';
+	import { art, href, queryHref, ssr } from '$host';
+	import { near } from '#ui/near.js';
 	import { cardPreview } from '#ui/components/CardPreview.svelte';
 	import CardStack from '#ui/components/CardStack.svelte';
 	import Description from '#ui/components/Description.svelte';
@@ -57,12 +58,23 @@
 				: g.all
 		}));
 	});
+	const shown: Record<string, true> = $state({});
+	const estimate = (entry: Item) => {
+		const lines = (entry.description ?? '')
+			.split('\n')
+			.reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 110)), 0);
+		const cards = Math.ceil((entry.cards?.length ?? 0) / 18);
+		return 41 + Math.max(24, (entry.description ? lines * 24 : 0) + (cards ? cards * 46 + 6 : 0));
+	};
 	const target = $derived.by(() => {
 		try {
 			return decodeURIComponent(page.url.hash.slice(1));
 		} catch {
 			return '';
 		}
+	});
+	$effect.pre(() => {
+		if (target) shown[target] = true;
 	});
 </script>
 
@@ -129,56 +141,61 @@
 			<CardStack>
 				{#each g.list as entry (entry.id)}
 					{@const anchor = glossaryAnchor(g.type, entry.id)}
+					{@const open = ssr || shown[anchor]}
 					<li
 						id={anchor}
 						class={[
 							'grid scroll-mt-12 gap-3 px-(--gutter) py-5 transition-colors target:bg-row sm:scroll-mt-[calc(var(--head,7rem)_-_4rem)] sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-6',
 							target === anchor && 'bg-row'
 						]}
+						style:min-height={open ? undefined : `${estimate(entry)}px`}
+						{@attach !open && near(() => (shown[anchor] = true))}
 					>
-						<div class="flex items-center gap-3">
-							{#if g.type === 'tox'}
-								<ToxIcon id={entry.id} image={!!entry.data?.modificatorImage} class="size-8" />
-							{/if}
-							<h3 class="min-w-0 text-[15px] leading-6 font-semibold wrap-anywhere">
-								{@render link(anchor, entryName(entry))}
-							</h3>
-							{#if g.type === 'tox' && typeof entry.data?.rarity === 'string'}
-								<RarityMark rarity={entry.data.rarity} />
-							{/if}
-						</div>
-						<div class="grid min-w-0 gap-3">
-							{#if entry.description}
-								<Description
-									text={entry.description}
-									entry={{ data: entry.data ?? {} }}
-									keywords={data.glossary.keywords}
-								/>
-							{/if}
-							{#if entry.cards?.length}
-								<ul class="flex flex-wrap gap-1.5" aria-label={m.glossary_cards()}>
-									{#each entry.cards as id (id)}
-										{@const card = catalog.get(id)}
-										{#if card}
-											<li>
-												<a
-													class="block rounded-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-													href={href(`/cards/${id}`)}
-													{@attach cardPreview(card)}
-													><img
-														src={art(`avatar/${id}.webp`)}
-														alt={card.name ?? id}
-														loading="lazy"
-														decoding="async"
-														class="el-{card.element} size-10 rounded-xs border-2 border-(--el) bg-(--el)"
-													/></a
-												>
-											</li>
-										{/if}
-									{/each}
-								</ul>
-							{/if}
-						</div>
+						{#if open}
+							<div class="flex items-center gap-3">
+								{#if g.type === 'tox'}
+									<ToxIcon id={entry.id} image={!!entry.data?.modificatorImage} class="size-8" />
+								{/if}
+								<h3 class="min-w-0 text-[15px] leading-6 font-semibold wrap-anywhere">
+									{@render link(anchor, entryName(entry))}
+								</h3>
+								{#if g.type === 'tox' && typeof entry.data?.rarity === 'string'}
+									<RarityMark rarity={entry.data.rarity} />
+								{/if}
+							</div>
+							<div class="grid min-w-0 gap-3">
+								{#if entry.description}
+									<Description
+										text={entry.description}
+										entry={{ data: entry.data ?? {} }}
+										keywords={data.glossary.keywords}
+									/>
+								{/if}
+								{#if entry.cards?.length}
+									<ul class="flex flex-wrap gap-1.5" aria-label={m.glossary_cards()}>
+										{#each entry.cards as id (id)}
+											{@const card = catalog.get(id)}
+											{#if card}
+												<li>
+													<a
+														class="block rounded-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+														href={href(`/cards/${id}`)}
+														{@attach cardPreview(card)}
+														><img
+															src={art(`avatar/${id}.webp`)}
+															alt={card.name ?? id}
+															loading="lazy"
+															decoding="async"
+															class="el-{card.element} size-10 rounded-xs border-2 border-(--el) bg-(--el)"
+														/></a
+													>
+												</li>
+											{/if}
+										{/each}
+									</ul>
+								{/if}
+							</div>
+						{/if}
 					</li>
 				{/each}
 			</CardStack>

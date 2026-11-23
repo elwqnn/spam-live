@@ -1,5 +1,4 @@
 <script lang="ts" module>
-	import type { Attachment } from 'svelte/attachments';
 	import { ssr } from '$host';
 
 	const ROWS = [55.381, 66.479, 77.48];
@@ -10,37 +9,13 @@
 	export function settle() {
 		settled = true;
 	}
-
-	const waiting = new WeakMap<Element, () => void>();
-	let watch: IntersectionObserver | undefined;
-
-	const near =
-		(show: () => void): Attachment<HTMLElement> =>
-		(node) => {
-			watch ??= new IntersectionObserver(
-				(entries) => {
-					for (const { isIntersecting, target } of entries) {
-						if (!isIntersecting) continue;
-						waiting.get(target)?.();
-						waiting.delete(target);
-						watch?.unobserve(target);
-					}
-				},
-				{ rootMargin: '100% 0px' }
-			);
-			waiting.set(node, show);
-			watch.observe(node);
-			return () => {
-				waiting.delete(node);
-				watch?.unobserve(node);
-			};
-		};
 </script>
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { Schemas } from '#ui';
 	import { m } from '$paraglide/messages.js';
+	import { near } from '#ui/near.js';
 	import { cn } from '#ui/utils.js';
 	import { art } from '$host';
 

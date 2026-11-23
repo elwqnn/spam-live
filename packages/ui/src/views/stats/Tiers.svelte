@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { percent, winRateColor, type CardMap, type Schemas } from '#ui';
-	import { art, href } from '$host';
+	import { art, href, ssr } from '$host';
+	import { soon } from '#ui/near.js';
 	import { cardPreview } from '#ui/components/CardPreview.svelte';
 	import TierBadge from '#ui/components/TierBadge.svelte';
 	import { m } from '$paraglide/messages.js';
@@ -14,6 +15,7 @@
 	}: { data: Schemas['CardStats'][]; catalog: CardMap; exportImage?: Snippet } = $props();
 
 	const tiers = $derived(TIERS.map((tier) => ({ tier, cards: tierCards(data, tier) })));
+	const shown: Record<string, true> = $state({});
 </script>
 
 {#snippet avatars(cards: Schemas['CardStats'][])}
@@ -61,10 +63,15 @@
 	{#if data.length}
 		<ol class="divide-y">
 			{#each tiers as { tier, cards } (tier)}
-				<li class="flex min-h-20 gap-4 px-(--gutter) sm:gap-6">
+				{@const open = ssr || !cards.length || shown[tier]}
+				<li
+					class="flex min-h-20 gap-4 px-(--gutter) sm:gap-6"
+					style:min-height={open ? undefined : `${Math.ceil(cards.length / 16) * 80 + 12}px`}
+					{@attach !open && soon(() => (shown[tier] = true), '0px')}
+				>
 					<TierBadge {tier} stretch />
 					<div class="min-w-0 flex-1 py-3">
-						{#if cards.length}{@render avatars(cards)}{/if}
+						{#if open && cards.length}{@render avatars(cards)}{/if}
 					</div>
 				</li>
 			{/each}

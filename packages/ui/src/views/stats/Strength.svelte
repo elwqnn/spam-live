@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { percent, winRateColor, type CardMap, type Schemas } from '#ui';
-	import { art, href } from '$host';
+	import { art, href, ssr } from '$host';
+	import { soon } from '#ui/near.js';
 	import { m } from '$paraglide/messages.js';
 	import { getLocale } from '$paraglide/runtime.js';
 	import ElementLegend from './ElementLegend.svelte';
@@ -32,6 +33,7 @@
 	const place = (b: Box) =>
 		`left:${(b.x / width) * 100}%;top:${(b.y / height) * 100}%;width:${(Math.max(0, b.w) / width) * 100}%;height:${(Math.max(0, b.h) / height) * 100}%`;
 
+	let shown = $state(ssr);
 	let active = $state.raw<Item | null>(null);
 	const hide = (s: Item) => {
 		if (active === s) active = null;
@@ -76,42 +78,45 @@
 				role="group"
 				aria-label={m.strength_label()}
 				class="relative h-[36rem] overflow-hidden sm:h-[40rem]"
-				bind:clientWidth={width}
-				bind:clientHeight={height}
+				{@attach !shown && soon(() => (shown = true), '50% 0px')}
 			>
-				{#each tiles as { s, ...t } (s.card)}
-					<a
-						href={href(`/cards/${s.card}`)}
-						class="el-{s.element} group absolute overflow-hidden rounded-xs border-2 border-(--el) bg-(--el) hover:z-1 hover:outline-2 hover:outline-foreground focus-visible:z-1 focus-visible:outline-2 focus-visible:outline-foreground"
-						style={place(t)}
-						aria-label={m.strength_tile({
-							name: s.name,
-							playRate: percent(s.playRate),
-							winRate: percent(s.winRate)
-						})}
-						onpointerenter={() => (active = s)}
-						onpointerleave={() => hide(s)}
-						onfocus={() => (active = s)}
-						onblur={() => hide(s)}
-					>
-						<img
-							src={art(`avatar/${s.card}.webp`)}
-							alt=""
-							loading="lazy"
-							decoding="async"
-							class="size-full object-cover"
-						/>
-						{#if t.w >= 96 && t.h >= 72}
-							<span
-								class="absolute inset-x-0 bottom-0 grid bg-background/85 px-2 py-1 text-xs tabular-nums"
-								aria-hidden="true"
+				{#if shown}
+					<div class="absolute inset-0" bind:clientWidth={width} bind:clientHeight={height}>
+						{#each tiles as { s, ...t } (s.card)}
+							<a
+								href={href(`/cards/${s.card}`)}
+								class="el-{s.element} group absolute overflow-hidden rounded-xs border-2 border-(--el) bg-(--el) hover:z-1 hover:outline-2 hover:outline-foreground focus-visible:z-1 focus-visible:outline-2 focus-visible:outline-foreground"
+								style={place(t)}
+								aria-label={m.strength_tile({
+									name: s.name,
+									playRate: percent(s.playRate),
+									winRate: percent(s.winRate)
+								})}
+								onpointerenter={() => (active = s)}
+								onpointerleave={() => hide(s)}
+								onfocus={() => (active = s)}
+								onblur={() => hide(s)}
 							>
-								<span class="truncate font-medium">{s.name}</span>
-								<span class="text-muted-foreground">{percent(s.playRate)}</span>
-							</span>
-						{/if}
-					</a>
-				{/each}
+								<img
+									src={art(`avatar/${s.card}.webp`)}
+									alt=""
+									loading="lazy"
+									decoding="async"
+									class="size-full object-cover"
+								/>
+								{#if t.w >= 96 && t.h >= 72}
+									<span
+										class="absolute inset-x-0 bottom-0 grid bg-background/85 px-2 py-1 text-xs tabular-nums"
+										aria-hidden="true"
+									>
+										<span class="truncate font-medium">{s.name}</span>
+										<span class="text-muted-foreground">{percent(s.playRate)}</span>
+									</span>
+								{/if}
+							</a>
+						{/each}
+					</div>
+				{/if}
 			</div>
 		</figure>
 	{:else}
