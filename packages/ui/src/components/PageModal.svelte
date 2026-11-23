@@ -5,7 +5,7 @@
 	import { page } from '$app/state';
 	import { Button } from '#ui/components/ui/button/index.js';
 	import * as Dialog from '#ui/components/ui/dialog/index.js';
-	import { modalKind, pageUrl, type Modal } from '#ui/modal.js';
+	import { modalKind, pageUrl, routeId, type Modal } from '#ui/modal.js';
 	import { m } from '$paraglide/messages.js';
 	import { close as closePreview } from './CardPreview.svelte';
 
@@ -58,7 +58,7 @@
 			reveal(document.getElementById('page-modal'), url.hash);
 			return;
 		}
-		if (!modal && PAGES.includes(page.route.id ?? '')) return;
+		if (!modal && PAGES.includes(routeId())) return;
 		e.preventDefault();
 		const id = ++clicks;
 		const result = await preloadData(url.href);

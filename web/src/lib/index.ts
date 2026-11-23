@@ -1,14 +1,33 @@
+import { createContext } from 'svelte';
 import { fail } from '@sveltejs/kit';
 import type { SubmitFunction } from '$app/forms';
+import { page } from '$app/state';
+import type { Schemas } from '@spam-live/ui';
 import { closeDialog } from '@spam-live/ui/writes.js';
-import { cookieMaxAge, cookieName, type Locale } from './paraglide/runtime.js';
+import { cookieMaxAge, cookieName, localizeHref, type Locale } from './paraglide/runtime.js';
 
 export * from '@spam-live/ui';
-export { apiBase, art, client, href, loginHref, queryHref, writes } from './host.js';
+export { apiBase, art, client, home, href, loginHref, queryHref, writes } from './host.js';
 
 export const saveLanguage = (locale: Locale) => {
 	document.cookie = `${cookieName}=${locale}; path=/; max-age=${cookieMaxAge}; SameSite=Lax`;
 };
+
+export const languageHref = (locale: Locale) =>
+	localizeHref(page.url.pathname + page.url.search, { locale });
+
+export const changeLanguage = (locale: Locale) => {
+	saveLanguage(locale);
+	location.assign(languageHref(locale));
+};
+
+export type Root = {
+	feedback: () => void;
+	readonly presence: Schemas['Online'] | undefined;
+	readonly status: { live: boolean; label: string; href: string } | undefined;
+};
+
+export const [root, setRoot] = createContext<Root>();
 
 export const formAction = (url: { search: string }, name: string) =>
 	`?/${name}${url.search.replace('?', '&')}`;

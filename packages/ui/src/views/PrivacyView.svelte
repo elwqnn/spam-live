@@ -85,7 +85,7 @@
 		<h2 class="font-heading text-2xl font-normal tracking-tight">{m.privacy_delete_title()}</h2>
 		<p>
 			{m.privacy_delete_text()}
-			<a class="underline underline-offset-4" href={href('/me')}>{m.me_title()}</a>.
+			<a class="underline underline-offset-4" href={href('/settings')}>{m.me_title()}</a>.
 			{m.privacy_delete_all()}
 		</p>
 		{@render list([m.privacy_delete_matches, m.privacy_delete_ban])}

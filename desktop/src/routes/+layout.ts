@@ -1,5 +1,5 @@
 import { client } from '#lib/host.js';
-import { drafts } from '#lib/workspace.js';
+import { drafts } from '@spam-live/ui/workspace.js';
 import { getLocale, type Locale } from '#lib/paraglide/runtime.js';
 import type { Card, Client } from '@spam-live/ui';
 import { namesData } from '@spam-live/ui/views/data.js';

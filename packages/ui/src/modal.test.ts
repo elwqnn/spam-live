@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { modalKind } from './modal';
+import { modalKind, routeId } from './modal';
 
-vi.mock('$app/state', () => ({ page: {} }));
+vi.mock('$app/state', () => ({ page: { route: { id: null } } }));
 
 describe('modalKind', () => {
 	it('finds a card page', () => {
@@ -33,5 +33,15 @@ describe('modalKind', () => {
 			'/cards/abc/more'
 		])
 			expect(modalKind(path), path).toBeNull();
+	});
+});
+
+describe('routeId', () => {
+	it('removes the route groups', () => {
+		expect(routeId('/(app)/decks/[id]')).toBe('/decks/[id]');
+		expect(routeId('/(site)')).toBe('');
+		expect(routeId('/cards/[id]')).toBe('/cards/[id]');
+		expect(routeId(null)).toBe('');
+		expect(routeId()).toBe('');
 	});
 });

@@ -53,7 +53,7 @@ export function target(link: URL, app: URL, locale: string, blank = false): Targ
 		return blank ? { go: link.pathname + tail } : null;
 	}
 	if (base(link) === base(new URL(SITE)) && !blank) {
-		const path = link.pathname.replace(LOCALE, '') || '/';
+		const path = link.pathname.replace(LOCALE, '').replace(/^\/app\/?$/, '') || '/';
 		return appRoute(path) ? { go: path + tail } : { open: link.href };
 	}
 	return web ? { open: link.href } : null;

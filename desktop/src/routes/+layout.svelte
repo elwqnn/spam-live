@@ -1,28 +1,23 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ArrowDown02Icon, ArrowUp02Icon } from '@hugeicons/core-free-icons';
+	import { Login03Icon, RefreshIcon } from '@hugeicons/core-free-icons';
 	import { invoke, isTauri } from '@tauri-apps/api/core';
 	import { goto, invalidateAll, onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { Path } from '$app/types';
+	import AppShell from '@spam-live/ui/components/AppShell.svelte';
 	import CardPreview from '@spam-live/ui/components/CardPreview.svelte';
-	import CommandPalette from '@spam-live/ui/components/CommandPalette.svelte';
-	import Dialog from '@spam-live/ui/components/Dialog.svelte';
-	import Switch from '@spam-live/ui/components/Switch.svelte';
 	import FeedbackDialog from '@spam-live/ui/components/feedback/FeedbackDialog.svelte';
 	import PageModal from '@spam-live/ui/components/PageModal.svelte';
-	import { Button } from '@spam-live/ui/components/ui/button/index.js';
 	import { TooltipProvider } from '@spam-live/ui/components/ui/tooltip/index.js';
 	import * as Sidebar from '@spam-live/ui/components/ui/sidebar/index.js';
 	import { masks } from '@spam-live/ui/art.js';
-	import { isMac, shortcut, sidebarKey } from '@spam-live/ui/shortcut.js';
 	import { viewTransition } from '@spam-live/ui/transition.js';
-	import AppSidebar from '#lib/AppSidebar.svelte';
 	import TitleBar from '#lib/TitleBar.svelte';
-	import { keyMove, mouseMove, target, type Move } from '#lib/app.js';
-	import { writes } from '#lib/host.js';
+	import { keyMove, mouseMove, target, uploaderState, type Move } from '#lib/app.js';
+	import { href, writes } from '#lib/host.js';
 	import { uploader, watch } from '#lib/uploader.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
@@ -35,15 +30,34 @@
 
 	let { children, data }: LayoutProps = $props();
 
+	const STATES = {
+		watching: m.desktop_state_watching,
+		unlinked: m.desktop_state_unlinked,
+		linking: m.desktop_state_linking,
+		folder: m.desktop_state_folder,
+		offline: m.desktop_state_offline,
+		error: m.desktop_state_error
+	};
+
 	const tauri = isTauri();
-	let mac = $state(false);
-	let single = $state(true);
-	let shortcuts = $state(false);
+	const settings = href('/settings');
 	let online = $state(true);
 	let open = $state(storedOpen());
-	let palette = $state<ReturnType<typeof CommandPalette>>();
 	let feedback = $state<ReturnType<typeof FeedbackDialog>>();
 	const retry = $derived(!data.me && data.meFailed && !!uploader.status?.linked);
+	const upload = $derived(uploaderState(uploader.status, online));
+	const status = $derived(
+		upload
+			? {
+					live: upload === 'watching',
+					label: `${m.desktop_uploader()}: ${STATES[upload]()}`,
+					href: settings
+				}
+			: undefined
+	);
+	const update = $derived(
+		!uploader.status?.ready && (uploader.status?.update || uploader.status?.manual)
+	);
 
 	function reload() {
 		online = navigator.onLine;
@@ -53,9 +67,7 @@
 	onNavigate(viewTransition);
 
 	onMount(() => {
-		mac = isMac();
 		online = navigator.onLine;
-		single = !document.documentElement.classList.contains('keys-off');
 		document.documentElement.lang = getLocale();
 		invoke('tray_labels', {
 			open: m.desktop_tray_open(),
@@ -74,7 +86,6 @@
 	}
 
 	function setOpen(value: boolean) {
-		open = value;
 		try {
 			localStorage.setItem('sidebar', value ? 'open' : 'closed');
 		} catch {
@@ -82,14 +93,13 @@
 		}
 	}
 
-	function setSingle(on: boolean) {
-		single = on;
-		document.documentElement.classList.toggle('keys-off', !on);
-		try {
-			localStorage.setItem('shortcuts', on ? 'on' : 'off');
-		} catch {
-			return;
-		}
+	function restart() {
+		invoke('restart').catch(() => goto(settings));
+	}
+
+	async function login() {
+		await invoke('pair').catch(() => undefined);
+		await goto(settings);
 	}
 
 	function move(to: Move) {
@@ -101,24 +111,9 @@
 	function onkeydown(e: KeyboardEvent) {
 		if (e.defaultPrevented) return;
 		const to = keyMove(e);
-		if (to) {
-			e.preventDefault();
-			return move(to);
-		}
-		if (document.querySelector('[data-slot="dialog-content"]')) return;
-		if (sidebarKey(e, mac)) {
-			e.preventDefault();
-			return setOpen(!open);
-		}
-		const action = shortcut(e, mac, single);
-		if (!action || action === 'download') return;
+		if (!to) return;
 		e.preventDefault();
-		const search =
-			action === 'search' && document.querySelector<HTMLElement>('main input[type="search"]');
-		if (search) search.focus();
-		else if (action === 'palette' || action === 'search') palette?.open();
-		else if (action === 'help') shortcuts = true;
-		else feedback?.open();
+		move(to);
 	}
 	function onmouseup(e: MouseEvent) {
 		const to = mouseMove(e.button);
@@ -163,69 +158,70 @@
 	<title>{m.site_name()}</title>
 </svelte:head>
 
+{#snippet updateItem(props: Record<string, unknown>)}
+	<a {...props} href={settings}>{m.desktop_state_update()}</a>
+{/snippet}
+
+{#snippet actions()}
+	{#if uploader.status?.ready}
+		<Sidebar.MenuItem>
+			<Sidebar.MenuButton
+				variant="outline"
+				tooltipContent={m.desktop_state_ready()}
+				onclick={restart}
+				><HugeiconsIcon icon={RefreshIcon} aria-hidden="true" /><span
+					>{m.desktop_state_ready()}</span
+				></Sidebar.MenuButton
+			>
+		</Sidebar.MenuItem>
+	{/if}
+	{#if !data.me && retry}
+		<Sidebar.MenuItem>
+			<Sidebar.MenuButton
+				variant="outline"
+				tooltipContentProps={{ hidden: false }}
+				onclick={() => invalidateAll()}
+				><HugeiconsIcon icon={RefreshIcon} aria-hidden="true" /><span
+					>{m.desktop_account_retry()}</span
+				>
+				{#snippet tooltipContent()}
+					<p class="font-medium">{m.desktop_account_retry()}</p>
+					<p>{m.desktop_account_failed()}</p>
+				{/snippet}
+			</Sidebar.MenuButton>
+		</Sidebar.MenuItem>
+	{:else if !data.me && uploader.status && !uploader.status.linked}
+		<Sidebar.MenuItem>
+			<Sidebar.MenuButton variant="outline" tooltipContent={m.desktop_login()} onclick={login}
+				><HugeiconsIcon icon={Login03Icon} aria-hidden="true" /><span>{m.desktop_login()}</span
+				></Sidebar.MenuButton
+			>
+		</Sidebar.MenuItem>
+	{/if}
+{/snippet}
+
 <TooltipProvider>
 	<div class="contents" style={masks()}>
 		{#if tauri}
 			<TitleBar />
 		{/if}
-		<Sidebar.Provider
+		<AppShell
+			me={data.me}
+			drafts={data.drafts}
+			cards={data.allCards}
+			{writes}
 			bind:open
 			onOpenChange={setOpen}
-			class="min-h-[calc(100dvh-var(--head))] overflow-x-clip"
+			logo={!tauri}
+			{status}
+			refresh={uploader.status?.last?.at}
+			account={update ? updateItem : undefined}
+			{actions}
+			onfeedback={() => feedback?.open()}
+			onlanguage={setLocale}
 		>
-			<AppSidebar
-				me={data.me}
-				drafts={data.drafts}
-				cards={data.allCards}
-				{online}
-				{retry}
-				{mac}
-				{single}
-				onsearch={() => palette?.open()}
-				onfeedback={() => feedback?.open()}
-			>
-				{#snippet search()}
-					<CommandPalette
-						bind:this={palette}
-						{mac}
-						download={false}
-						onlanguage={setLocale}
-						onfeedback={() => feedback?.open()}
-					/>
-				{/snippet}
-			</AppSidebar>
-			<main class="rows flex min-w-0 flex-1 flex-col">
-				<Sidebar.Trigger class="m-2 self-start md:hidden" />
-				{@render children()}
-			</main>
-		</Sidebar.Provider>
-		<Dialog id="shortcuts" title={m.shortcuts_title()} bind:open={shortcuts}>
-			<dl class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-6 gap-y-2.5 text-sm">
-				<dt class="flex items-center gap-1"><kbd>{mac ? 'Cmd' : 'Ctrl'}</kbd><kbd>K</kbd></dt>
-				<dd>{m.shortcut_palette()}</dd>
-				<dt><kbd>/</kbd></dt>
-				<dd>{m.shortcut_search()}</dd>
-				<dt><kbd>F</kbd></dt>
-				<dd>{m.feedback_title()}</dd>
-				<dt><kbd>?</kbd></dt>
-				<dd>{m.shortcut_help()}</dd>
-				<dt class="flex items-center gap-1"><kbd>{mac ? 'Cmd' : 'Ctrl'}</kbd><kbd>B</kbd></dt>
-				<dd>{m.sidebar_toggle()}</dd>
-				<dt class="flex items-center gap-1">
-					<kbd>{mac ? 'Option' : 'Alt'}</kbd><kbd
-						><HugeiconsIcon icon={ArrowUp02Icon} class="size-3" aria-hidden="true" /></kbd
-					><kbd><HugeiconsIcon icon={ArrowDown02Icon} class="size-3" aria-hidden="true" /></kbd>
-				</dt>
-				<dd>{m.shortcut_pin_move()}</dd>
-			</dl>
-			<div class="mt-5 flex items-center gap-3 border-t pt-4">
-				<span id="shortcuts-single" class="flex-1 text-sm">{m.shortcut_single()}</span>
-				<Switch checked={single} aria-labelledby="shortcuts-single" onCheckedChange={setSingle} />
-			</div>
-			<div class="mt-5 flex justify-end">
-				<Button variant="ghost" size="sm" onclick={() => (shortcuts = false)}>{m.close()}</Button>
-			</div>
-		</Dialog>
+			{@render children()}
+		</AppShell>
 		<FeedbackDialog bind:this={feedback} me={data.me} post={writes.feedback} />
 		<PageModal>
 			{#snippet children(modal)}

@@ -10,6 +10,8 @@ type Answer = { status: number; contentType: string | null; body: string };
 
 const EMPTY = [204, 205, 304];
 
+export const home = '/';
+
 export const href = (path: string) =>
 	appRoute(pathname(path))
 		? resolve(path as Path)

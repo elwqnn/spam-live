@@ -1,11 +1,7 @@
 import { redirect } from '@sveltejs/kit';
-import { api, loginHref } from '#lib';
-import { meData } from '@spam-live/ui/views/data.js';
+import { href } from '#lib';
 import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ fetch, url, parent, depends }) => {
-	depends('app:decks');
-	const { me } = await parent();
-	if (!me) redirect(303, loginHref(url));
-	return meData(api(fetch, url.origin), url, me);
+export const load: PageLoad = ({ url }) => {
+	redirect(308, href('/settings') + url.search);
 };

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { HugeiconsIcon } from '@hugeicons/svelte';
-	import { ArrowDown02Icon, ArrowUp02Icon, Search01Icon } from '@hugeicons/core-free-icons';
+	import { ArrowDown02Icon, ArrowUp02Icon } from '@hugeicons/core-free-icons';
 	import { goto } from '$app/navigation';
 	import { entryName, glossaryAnchor, type Card, type Schemas } from '#ui';
 	import { art, client, href } from '$host';
@@ -137,8 +137,8 @@
 				? [
 						{
 							key: 'action-download',
-							label: m.palette_download(),
-							names: names((o) => m.palette_download({}, o)),
+							label: m.download_app(),
+							names: names((o) => m.download_app({}, o)),
 							go: '/download',
 							hint: 'D'
 						},
@@ -245,21 +245,6 @@
 		if (!open && next) tick().then(next);
 	}
 </script>
-
-<Button
-	variant="ghost"
-	size="sm"
-	class="bg-muted text-muted-foreground hover:border-transparent"
-	onclick={open}
-	aria-haspopup="dialog"
-	aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
->
-	<HugeiconsIcon icon={Search01Icon} />
-	Search
-	<span class="sr-only">{m.palette_open()}</span><kbd aria-hidden="true" class="key-hint"
-		>{mac ? 'Cmd' : 'Ctrl'} K</kbd
-	>
-</Button>
 
 <Dialog.Root bind:open={shown} onOpenChangeComplete={done}>
 	<Dialog.Content

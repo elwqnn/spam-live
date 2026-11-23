@@ -9,6 +9,7 @@ declare module '$host' {
 		names?: Schemas['CatalogNames'] | null;
 	};
 
+	export const home: string;
 	export const href: (path: string) => string;
 	export const queryHref: (url: Location, changes: Record<string, string | null>) => string;
 	export const loginHref: (url: Location) => string;

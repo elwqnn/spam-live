@@ -61,7 +61,7 @@ describe('routes', () => {
 			expect(appRoute(path), path).toBe(true);
 		for (const path of [
 			'/download',
-			'/import',
+			'/app',
 			'/admin',
 			'/link',
 			'/decks/x/edit',
@@ -87,8 +87,8 @@ describe('target', () => {
 	});
 
 	it('opens other app paths on the site', () => {
-		expect(target(new URL('tauri://localhost/import'), APP, 'fr')).toEqual({
-			open: `${SITE}/fr/import`
+		expect(target(new URL('tauri://localhost/download'), APP, 'fr')).toEqual({
+			open: `${SITE}/fr/download`
 		});
 		expect(target(new URL('tauri://localhost/admin?tab=users'), APP, 'en')).toEqual({
 			open: `${SITE}/admin?tab=users`
@@ -100,6 +100,9 @@ describe('target', () => {
 			go: '/decks/5#comments'
 		});
 		expect(target(new URL(`${SITE}/fr`), APP, 'en')).toEqual({ go: '/' });
+		expect(target(new URL(`${SITE}/fr/app?before=x`), APP, 'en')).toEqual({ go: '/?before=x' });
+		expect(target(new URL(`${SITE}/app/`), APP, 'en')).toEqual({ go: '/' });
+		expect(target(new URL(`${SITE}/apps`), APP, 'en')).toEqual({ open: `${SITE}/apps` });
 		expect(target(new URL(`${SITE}/cards?view=rows`), APP, 'en')).toEqual({
 			go: '/cards?view=rows'
 		});
@@ -116,8 +119,8 @@ describe('target', () => {
 		expect(target(new URL('tauri://localhost/decks?x=1'), APP, 'en', true)).toEqual({
 			go: '/decks?x=1'
 		});
-		expect(target(new URL('tauri://localhost/import'), APP, 'en', true)).toEqual({
-			open: `${SITE}/import`
+		expect(target(new URL('tauri://localhost/link'), APP, 'en', true)).toEqual({
+			open: `${SITE}/link`
 		});
 	});
 

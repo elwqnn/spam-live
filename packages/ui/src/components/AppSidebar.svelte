@@ -17,28 +17,25 @@
 		DashboardSquare01Icon,
 		FileEditIcon,
 		Layers01Icon,
-		Login03Icon,
 		Message01Icon,
 		MinusSignCircleIcon,
 		PinOffIcon,
-		RefreshIcon,
 		Search01Icon,
 		Settings01Icon
 	} from '@hugeicons/core-free-icons';
-	import { invoke, isTauri } from '@tauri-apps/api/core';
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { formatDate, percent, winRateColor, type Card, type Schemas } from '@spam-live/ui';
-	import AccountMenu from '@spam-live/ui/components/AccountMenu.svelte';
-	import CardAvatar from '@spam-live/ui/components/dashboard/CardAvatar.svelte';
-	import Logo from '@spam-live/ui/components/Logo.svelte';
-	import Time from '@spam-live/ui/components/Time.svelte';
-	import * as Sidebar from '@spam-live/ui/components/ui/sidebar/index.js';
-	import * as Tooltip from '@spam-live/ui/components/ui/tooltip/index.js';
-	import { pageUrl } from '@spam-live/ui/modal.js';
-	import { uploaderState } from '#lib/app.js';
-	import { client, href, writes } from '#lib/host.js';
-	import { uploader } from '#lib/uploader.svelte.js';
+	import { formatDate, percent, winRateColor, type Card, type Schemas } from '#ui';
+	import { client, home, href } from '$host';
+	import AccountMenu from '#ui/components/AccountMenu.svelte';
+	import CardAvatar from '#ui/components/dashboard/CardAvatar.svelte';
+	import Logo from '#ui/components/Logo.svelte';
+	import Time from '#ui/components/Time.svelte';
+	import { Button } from '#ui/components/ui/button/index.js';
+	import * as Sidebar from '#ui/components/ui/sidebar/index.js';
+	import * as Tooltip from '#ui/components/ui/tooltip/index.js';
+	import { pageUrl, routeId } from '#ui/modal.js';
+	import type { Writes } from '#ui/writes.js';
 	import {
 		closeRecent,
 		movePin,
@@ -46,48 +43,46 @@
 		unpin,
 		visit,
 		workspace
-	} from '#lib/workspace.svelte.js';
-	import type { Tab } from '#lib/workspace.js';
-	import { m } from '#lib/paraglide/messages.js';
+	} from '#ui/workspace.svelte.js';
+	import type { Tab } from '#ui/workspace.js';
+	import { m } from '$paraglide/messages.js';
 
 	let {
 		me,
 		drafts,
 		cards,
-		online,
-		retry,
+		writes,
 		mac,
 		single,
+		logo = true,
+		status,
+		refresh,
+		account,
+		actions,
 		onsearch,
-		onfeedback,
-		search
+		onfeedback
 	}: {
 		me: Schemas['Me'] | null;
 		drafts: Schemas['DeckItem'][];
 		cards: Card[];
-		online: boolean;
-		retry: boolean;
+		writes: Writes;
 		mac: boolean;
 		single: boolean;
+		logo?: boolean;
+		status?: { live: boolean; label: string; href: string };
+		refresh?: string | number;
+		account?: Snippet<[Record<string, unknown>]>;
+		actions?: Snippet;
 		onsearch: () => void;
 		onfeedback: () => void;
-		search: Snippet;
 	} = $props();
 
 	const NAV = [
-		['/', m.dashboard_title, DashboardSquare01Icon],
+		[home, m.dashboard_title, DashboardSquare01Icon],
 		['/decks', m.nav_decks, Layers01Icon],
 		['/cards', m.nav_cards, Cards01Icon],
 		['/stats', m.nav_stats, Analytics01Icon]
 	] as const;
-	const STATES = {
-		watching: m.desktop_state_watching,
-		unlinked: m.desktop_state_unlinked,
-		linking: m.desktop_state_linking,
-		folder: m.desktop_state_folder,
-		offline: m.desktop_state_offline,
-		error: m.desktop_state_error
-	};
 	const RESULTS = {
 		win: { label: m.result_win, icon: CheckmarkCircle02Icon, tone: 'text-up' },
 		loss: { label: m.result_loss, icon: CancelCircleIcon, tone: 'text-down' },
@@ -100,27 +95,12 @@
 	const inset = `${muted} focus-visible:ring-inset`;
 
 	const sidebar = Sidebar.useSidebar();
-	const tauri = isTauri();
-	const settings = href('/settings');
 	const map = $derived(new Map(cards.map((c) => [c.id, c])));
-	const upload = $derived(uploaderState(uploader.status, online));
-	const status = $derived(
-		upload
-			? {
-					live: upload === 'watching',
-					label: `${m.desktop_uploader()}: ${STATES[upload]()}`,
-					href: settings
-				}
-			: undefined
-	);
-	const update = $derived(
-		!uploader.status?.ready && (uploader.status?.update || uploader.status?.manual)
-	);
 	const at = $derived(pageUrl().pathname);
 	const active = $derived(NAV.find(([path]) => current(path))?.[0]);
 	const opened = $derived.by(() => {
 		const modal = page.state.modal;
-		const kind = modal?.kind ?? KINDS[page.route.id ?? ''];
+		const kind = modal?.kind ?? KINDS[routeId()];
 		const data = (modal?.data ?? page.data) as {
 			deck?: Schemas['DeckDetail'];
 			card?: Schemas['CardDetail'];
@@ -137,7 +117,7 @@
 	const openedKey = $derived(
 		opened ? `${opened.tab.kind}:${opened.tab.id}:${opened.tab.name}` : ''
 	);
-	const lastKey = $derived(me ? `${me.id}:${uploader.status?.last?.at ?? ''}` : null);
+	const lastKey = $derived(me ? `${me.id}:${refresh ?? ''}` : null);
 
 	let nav = $state<HTMLElement>();
 	let mark = $state<{ y: number; h: number } | null>(null);
@@ -153,10 +133,15 @@
 	function current(path: string) {
 		const here = page.url.pathname;
 		const to = href(path);
-		return here === to || (path !== '/' && here.startsWith(`${to}/`)) ? 'page' : undefined;
+		return here === to || (path !== home && here.startsWith(`${to}/`)) ? 'page' : undefined;
 	}
 
 	const here = (path: string) => (at === href(path) ? 'page' : undefined);
+
+	$effect(() => {
+		void pageUrl().href;
+		untrack(() => sidebar.setOpenMobile(false));
+	});
 
 	$effect(() => {
 		if (!openedKey) return;
@@ -207,18 +192,9 @@
 		};
 	});
 
-	function restart() {
-		invoke('restart').catch(() => goto(settings));
-	}
-
-	async function login() {
-		await invoke('pair').catch(() => undefined);
-		await goto(settings);
-	}
-
 	async function logout() {
 		await writes.logout().catch(() => undefined);
-		await goto(href('/'), { invalidateAll: true });
+		await goto(href(home), { invalidateAll: true });
 	}
 
 	function shift(e: KeyboardEvent, from: number) {
@@ -238,10 +214,6 @@
 		dragging = over = null;
 	}
 </script>
-
-{#snippet updateItem(props: Record<string, unknown>)}
-	<a {...props} href={settings}>{m.desktop_state_update()}</a>
-{/snippet}
 
 {#snippet avatar(id: string, className = '')}
 	<span aria-hidden="true" class={['flex flex-none', className]}
@@ -459,9 +431,9 @@
 	class="top-(--head) h-[calc(100dvh-var(--head))] [view-transition-name:site-header]"
 >
 	<Sidebar.Header>
-		{#if !tauri}
+		{#if logo}
 			<a
-				href={href('/')}
+				href={href(home)}
 				class="flex items-center gap-2.5 px-2 pt-3 pb-1 text-[17px] font-semibold tracking-wide group-data-[collapsible=icon]:px-1"
 				><Logo class="size-6 flex-none" /><span
 					class="truncate group-data-[collapsible=icon]:sr-only"
@@ -473,7 +445,18 @@
 			<div
 				class="grid min-w-0 flex-1 group-data-[collapsible=icon]:hidden [&>button]:justify-start [&>button_kbd]:ml-auto"
 			>
-				{@render search()}
+				<Button
+					variant="ghost"
+					size="sm"
+					class="bg-muted text-muted-foreground hover:border-transparent"
+					onclick={onsearch}
+					aria-haspopup="dialog"
+					aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
+				>
+					<HugeiconsIcon icon={Search01Icon} />
+					{m.palette_open()}
+					<kbd aria-hidden="true" class="key-hint">{mac ? 'Cmd' : 'Ctrl'} K</kbd>
+				</Button>
 			</div>
 			<Sidebar.MenuButton
 				tooltipContent={m.palette_open()}
@@ -562,45 +545,11 @@
 				>
 			</Sidebar.MenuItem>
 			{@render link('/settings', m.desktop_settings(), Settings01Icon)}
-			{#if uploader.status?.ready}
-				<Sidebar.MenuItem>
-					<Sidebar.MenuButton
-						variant="outline"
-						tooltipContent={m.desktop_state_ready()}
-						onclick={restart}
-						><HugeiconsIcon icon={RefreshIcon} aria-hidden="true" /><span
-							>{m.desktop_state_ready()}</span
-						></Sidebar.MenuButton
-					>
-				</Sidebar.MenuItem>
-			{/if}
-			{#if !me && retry}
-				<Sidebar.MenuItem>
-					<Sidebar.MenuButton
-						variant="outline"
-						tooltipContentProps={{ hidden: false }}
-						onclick={() => invalidateAll()}
-						><HugeiconsIcon icon={RefreshIcon} aria-hidden="true" /><span
-							>{m.desktop_account_retry()}</span
-						>
-						{#snippet tooltipContent()}
-							<p class="font-medium">{m.desktop_account_retry()}</p>
-							<p>{m.desktop_account_failed()}</p>
-						{/snippet}
-					</Sidebar.MenuButton>
-				</Sidebar.MenuItem>
-			{:else if !me && uploader.status && !uploader.status.linked}
-				<Sidebar.MenuItem>
-					<Sidebar.MenuButton variant="outline" tooltipContent={m.desktop_login()} onclick={login}
-						><HugeiconsIcon icon={Login03Icon} aria-hidden="true" /><span>{m.desktop_login()}</span
-						></Sidebar.MenuButton
-					>
-				</Sidebar.MenuItem>
-			{/if}
+			{@render actions?.()}
 		</Sidebar.Menu>
 		{#if me}
 			<div class="flex min-w-0 items-center gap-2.5 px-1 pt-1 group-data-[collapsible=icon]:px-0">
-				<AccountMenu {me} {logout} {status} children={update ? updateItem : undefined} />
+				<AccountMenu {me} {logout} {status} children={account} />
 				<span class="truncate text-sm group-data-[collapsible=icon]:hidden" data-private
 					>{me.displayName}</span
 				>
@@ -617,7 +566,7 @@
 								{@render cardRow(match.myCards, 'size-5')}
 							{/snippet}
 							{#snippet child({ props })}
-								<a {...props} href={href('/')}
+								<a {...props} href={href(home)}
 									><HugeiconsIcon
 										icon={result.icon}
 										aria-hidden="true"

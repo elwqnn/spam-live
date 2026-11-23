@@ -3,7 +3,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { modeName } from '#ui';
-	import { href, queryHref } from '$host';
+	import { home, href, queryHref } from '$host';
 	import DeckCards from '#ui/components/DeckCards.svelte';
 	import DeckTile from '#ui/components/DeckTile.svelte';
 	import Dialog from '#ui/components/Dialog.svelte';
@@ -26,7 +26,7 @@
 	let form = $state<{ key: string; error: string | null } | null>(null);
 	const done = (key: string) => (error: string | null) => (form = { key, error });
 	afterNavigate(() => (form = null));
-	const home = () => goto(href('/'), { invalidateAll: true });
+	const leave = () => goto(href(home), { invalidateAll: true });
 	const js = hydrated();
 
 	const me = $derived(data.me);
@@ -72,7 +72,7 @@
 			{/if}
 		</p>
 	</div>
-	<form onsubmit={submit(writes.logout, done('logout'), home)}>
+	<form onsubmit={submit(writes.logout, done('logout'), leave)}>
 		<Button type="submit" variant="outline" size="sm" {...js.lock()}>{m.logout()}</Button>
 	</form>
 	{@render alert('logout')}
@@ -126,10 +126,7 @@
 				</ul>
 			</div>
 		{:else}
-			<p class="px-(--gutter) pb-8 text-sm text-muted-foreground">
-				{m.me_no_matches()}
-				<a class="underline underline-offset-4" href={href('/import')}>{m.import_title()}</a>
-			</p>
+			<p class="px-(--gutter) pb-8 text-sm text-muted-foreground">{m.me_no_matches()}</p>
 		{/if}
 		{#if !data.first || data.next}
 			<nav class="flex justify-between gap-2 border-t px-(--gutter) py-3" aria-label={m.pages()}>
@@ -225,7 +222,7 @@
 						return writes.deleteAccount();
 					},
 					done('delete'),
-					home
+					leave
 				)}
 				class="grid gap-3"
 			>

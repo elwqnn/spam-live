@@ -163,7 +163,6 @@
 			{/each}
 		</ol>
 		<ul class="grid gap-2 border-t pt-5 text-sm text-muted-foreground">
-			<li><a class={link} href={href('/import')}>{m.download_manual()}</a></li>
 			<li><a class={link} href={href('/privacy')}>{m.footer_privacy()}</a></li>
 			<li>
 				<a class={link} href={REPO} rel="external"

@@ -7,6 +7,18 @@ export const load: LayoutLoad = async ({ fetch, url, untrack }) => {
 		fetch,
 		untrack(() => url.origin)
 	);
-	const [{ data: me }, names] = await Promise.all([client.GET('/api/me'), namesData(client)]);
-	return { me: me ?? null, names };
+	const [me, names] = await Promise.all([
+		client.GET('/api/me').then(
+			(r) => r.data ?? null,
+			() => null
+		),
+		namesData(client)
+	]);
+	const devices = me
+		? await client.GET('/api/me/devices').then(
+				(r) => r.data ?? [],
+				() => []
+			)
+		: [];
+	return { me, names, devices };
 };

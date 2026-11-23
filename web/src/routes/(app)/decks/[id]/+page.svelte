@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { writes } from '#lib';
+	import PinButton from '@spam-live/ui/components/PinButton.svelte';
 	import DeckView from '@spam-live/ui/views/DeckView.svelte';
 	import DeckImage from '#lib/components/export/DeckImage.svelte';
 	import ExportImage from '#lib/components/export/ExportImage.svelte';
@@ -11,6 +12,7 @@
 
 <DeckView {data} {writes}>
 	{#snippet exportImage()}
+		<PinButton deck={data.deck} />
 		<ExportImage
 			kind="deck"
 			slug={slug(data.deck.name, String(data.deck.id))}

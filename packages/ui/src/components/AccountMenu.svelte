@@ -81,7 +81,7 @@
 			</div>
 		{/if}
 		<div class="mt-1 border-t pt-1">
-			{@render link(href('/me'), m.me_title())}
+			{@render link(href('/settings'), m.me_title())}
 			{#if me.isAdmin}{@render link(href('/admin'), m.nav_admin())}{/if}
 			<Menu.Item onSelect={logout}>{m.logout()}</Menu.Item>
 		</div>

@@ -4,6 +4,8 @@ import { api } from '@spam-live/ui';
 import { apiWrites } from '@spam-live/ui/writes.js';
 import { localizeHref } from './paraglide/runtime.js';
 
+export const home = '/app';
+
 export const href = (path: string) => resolve(localizeHref(path) as Path);
 
 export const queryHref = (

@@ -1,4 +1,4 @@
-import type { Schemas } from '@spam-live/ui';
+import type { Schemas } from '#ui';
 
 export type Pin = {
 	id: number;

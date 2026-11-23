@@ -13,3 +13,6 @@ export function modalKind(pathname: string): Modal['kind'] | null {
 }
 
 export const pageUrl = () => page.shallow?.url ?? page.url;
+
+export const routeId = (id: string | null = page.route.id) =>
+	(id ?? '').replace(/\/\([^/]+\)(?=\/|$)/g, '');

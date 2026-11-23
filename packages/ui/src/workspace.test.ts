@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Schemas } from '@spam-live/ui';
+import type { Schemas } from '#ui';
 import {
 	closeTab,
 	drafts,
