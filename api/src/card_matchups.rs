@@ -15,7 +15,7 @@ use crate::{
     auth::CurrentUser,
     catalog::parse_version,
     public,
-    stats::{VersionQuery, min_stars},
+    stats::{VersionQuery, max_rank, min_stars},
 };
 
 #[derive(Serialize, ToSchema)]
@@ -64,10 +64,11 @@ pub async fn card_matchups(
 ) -> Result<Response, ApiError> {
     let version = version(&s, q.version.as_deref())?;
     let stars = min_stars(q.min_stars)?;
+    let top = max_rank(q.max_rank)?;
     if s.catalog.element(&id).is_none() {
         return Err(ApiError::new(StatusCode::NOT_FOUND, "unknown card"));
     }
-    Ok(public(matchups(&s, version, stars, "r.deck_key @> $2", &[id]).await?))
+    Ok(public(matchups(&s, version, [stars, top], "r.deck_key @> $2", &[id]).await?))
 }
 
 #[utoipa::path(get, path = "/api/decks/{id}/matchups", tag = "decks",
@@ -84,7 +85,7 @@ pub async fn deck_matchups(
     Query(q): Query<VersionQuery>,
 ) -> Result<Response, ApiError> {
     let version = version(&s, q.version.as_deref())?;
-    let stars = min_stars(q.min_stars)?;
+    let filter = [min_stars(q.min_stars)?, max_rank(q.max_rank)?];
     let (key, open): (Vec<Uuid>, bool) = sqlx::query_as(
         "SELECT deck_key, status = 'public' FROM decks WHERE id = $1 AND (status = 'public' OR author_id = $2)",
     )
@@ -93,14 +94,14 @@ pub async fn deck_matchups(
     .fetch_optional(&s.db)
     .await?
     .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "deck not found"))?;
-    let body = matchups(&s, version, stars, "r.deck_key = $2", &key).await?;
+    let body = matchups(&s, version, filter, "r.deck_key = $2", &key).await?;
     Ok(if open { public(body) } else { Json(body).into_response() })
 }
 
 async fn matchups(
     s: &AppState,
     version: Option<String>,
-    stars: Option<i32>,
+    [stars, top]: [Option<i32>; 2],
     mine: &str,
     cards: &[Uuid],
 ) -> Result<CardMatchups, ApiError> {
@@ -111,7 +112,7 @@ async fn matchups(
              JOIN deck_results o ON o.game_uid = r.game_uid AND o.deck_key <> r.deck_key
              CROSS JOIN LATERAL unnest(o.deck_key) AS c (card)
              WHERE ($1::text IS NULL OR r.app_version = $1) AND ($3::int IS NULL OR r.stars >= $3)
-                 AND {mine} AND c.card <> ALL($2)
+                 AND ($4::int IS NULL OR r.rank <= $4) AND {mine} AND c.card <> ALL($2)
              GROUP BY c.card
          ),
          t AS (
@@ -128,6 +129,7 @@ async fn matchups(
     .bind(&version)
     .bind(cards)
     .bind(stars)
+    .bind(top)
     .fetch_all(&s.db)
     .await?;
     let (strong, weak): (Vec<Row>, Vec<Row>) = rows.into_iter().partition(|r| r.strong);

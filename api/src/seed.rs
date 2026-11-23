@@ -235,6 +235,10 @@ struct Game<'a> {
     uploads: [bool; 2],
 }
 
+fn placement(stars: i32) -> i32 {
+    (60 - stars) * 50 + 1
+}
+
 fn entry(g: &Game, uid: &str, seat: usize, accounts: &[Uuid]) -> Value {
     let me = accounts[g.players[seat]];
     let opponent = (!g.ai).then(|| accounts[g.players[1 - seat]]);
@@ -260,7 +264,10 @@ fn entry(g: &Game, uid: &str, seat: usize, accounts: &[Uuid]) -> Value {
         "EndUtc": g.end,
         "DurationMs": g.duration.num_milliseconds(),
         "TurnCount": g.turns,
-        "Loading": { "me": { "stars": g.stars[seat] } },
+        "Loading": {
+            "me": { "stars": g.stars[seat], "rank": placement(g.stars[seat]) },
+            "opponent": { "stars": g.stars[1 - seat], "rank": placement(g.stars[1 - seat]) },
+        },
     })
 }
 

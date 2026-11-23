@@ -373,3 +373,107 @@ pub fn match_srpl(header: &Value) -> Vec<u8> {
     let seat = header["Seat"].as_u64().unwrap() as usize;
     gzip(&srpl_messages(header, &match_messages(seat, true)))
 }
+
+pub fn game_end(records: &[(&str, i32, &str)], json: &Value) -> Vec<u8> {
+    let mut body = (records.len() as i32).to_le_bytes().to_vec();
+    for (id, delta, state) in records {
+        body.extend(str16(id));
+        body.extend(str16("FakeName"));
+        for v in [500, 10, 20, 17, *delta] {
+            body.extend(v.to_le_bytes());
+        }
+        body.push(0);
+        body.extend(str16(state));
+        for v in [3, 100, 100 * delta, 0] {
+            body.extend(v.to_le_bytes());
+        }
+    }
+    body.extend(str16(&json.to_string()));
+    message(2001, &body)
+}
+
+pub const TOX3: &str = "061ce3ad-b3f3-4d87-9be3-e2f89a261e57";
+
+pub fn end_json(ids: [&str; 2], winner: usize, starter: usize, draw: bool) -> Value {
+    let decks = [SEAT0_CARDS, SEAT1_CARDS];
+    let talents = [[1, 0, 2, 0], [0, 3, 0, 1]];
+    let cards = |s: usize| {
+        let mut list: Vec<Value> = decks[s]
+            .iter()
+            .zip(talents[s])
+            .map(|(id, talent)| json!({ "id": id, "isAlive": true, "talent": talent, "damage": 10, "heal": 0 }))
+            .collect();
+        list.push(json!({ "id": TOX3, "talent": 2 }));
+        list
+    };
+    let window = |turn: i32, action: &str, bought: i32, banned: &str| json!({ "turn": turn, "offers": [TOX[0], TOX[1], TOX3], "action": action, "bought": bought, "banned": banned });
+    let shops = [
+        vec![window(1, "b", 0, ""), window(2, "r", -1, TOX3), window(2, "b", 1, "")],
+        vec![window(1, "b", 1, ""), window(2, "s", -1, "")],
+    ];
+    let stats = |s: usize| json!({ "v": 1, "rerolls": 0, "bans": [], "shop": shops[s] });
+    let loser = 1 - winner;
+    json!({
+        "tid": "", "isDraw": draw, "winner": ids[winner], "loser": ids[loser], "starter": ids[starter],
+        "endCause": "normal", "cardsWinner": cards(winner), "cardsLoser": cards(loser),
+        "matchStatsWinner": stats(winner), "matchStatsLoser": stats(loser)
+    })
+}
+
+pub fn end_messages(header: &Value, winner: usize) -> Vec<Vec<u8>> {
+    let seat = header["Seat"].as_u64().unwrap() as usize;
+    let mut ids = [ACCOUNT_A; 2];
+    ids[seat] = header["AccountId"].as_str().unwrap();
+    ids[1 - seat] = header["OpponentId"].as_str().unwrap();
+    let records = [(ids[winner], 1, "Winner"), (ids[1 - winner], -1, "Loser")];
+    let draw = header["IsDraw"].as_bool().unwrap();
+    let mut messages = match_messages(seat, true);
+    messages.push(game_end(&records, &end_json(ids, winner, 1, draw)));
+    messages
+}
+
+pub fn end_srpl(header: &Value, winner: usize) -> Vec<u8> {
+    gzip(&srpl_messages(header, &end_messages(header, winner)))
+}
+
+pub fn gunzip(gz: &[u8]) -> Vec<u8> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    flate2::read::GzDecoder::new(gz).read_to_end(&mut out).unwrap();
+    out
+}
+
+fn take<'a>(rest: &mut &'a [u8], n: usize) -> &'a [u8] {
+    let (head, tail) = rest.split_at(n);
+    *rest = tail;
+    head
+}
+
+fn u32_le(rest: &mut &[u8]) -> u32 {
+    u32::from_le_bytes(take(rest, 4).try_into().unwrap())
+}
+
+pub fn parse_srpl(raw: &[u8]) -> (Value, Vec<(u32, Vec<u8>)>) {
+    let mut rest = raw.strip_prefix(b"SRPL").expect("magic");
+    assert!(u32_le(&mut rest) == 2, "version");
+    let (mut len, mut shift) = (0, 0);
+    loop {
+        let b = take(&mut rest, 1)[0];
+        len |= usize::from(b & 0x7f) << shift;
+        shift += 7;
+        if b & 0x80 == 0 {
+            break;
+        }
+    }
+    let header = serde_json::from_slice(take(&mut rest, len)).expect("header");
+    let count = u32_le(&mut rest);
+    let messages = (0..count)
+        .map(|_| {
+            let time = u32_le(&mut rest);
+            let len = u32_le(&mut rest) as usize;
+            (time, take(&mut rest, len).to_vec())
+        })
+        .collect();
+    assert!(rest.is_empty(), "bytes after the last message");
+    (header, messages)
+}

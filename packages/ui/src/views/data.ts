@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { ok, type Client, type Schemas } from '#ui';
 import { selection } from '#ui/filter.js';
-import { minStars as starsParam } from '#ui/stars.js';
+import { maxRank as rankParam, minStars as starsParam } from '#ui/stars.js';
 import { getLocale } from '$paraglide/runtime.js';
 
 type Query = Record<string, string | null>;
@@ -11,8 +11,8 @@ const DECKS_PAGE = 24;
 const MATCHES_PAGE = 24;
 const HISTORY_PAGE = 4;
 const MAX_OFFSET = 10_000;
-const SORTS = ['votes', 'recent', 'winrate'] as const;
-const STATS_TABS = ['meta', 'counters', 'duos', 'length', 'trends'] as const;
+const SORTS = ['votes', 'recent', 'winrate', 'stars'] as const;
+const STATS_TABS = ['meta', 'counters', 'duos', 'tox', 'length', 'trends'] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const NO_MATCHUPS: Schemas['CardMatchups'] = { strong: [], weak: [] };
 
@@ -188,7 +188,8 @@ export async function statsData(client: Client, url: URL) {
 	const tab = STATS_TABS.find((t) => t === url.searchParams.get('tab')) ?? 'meta';
 	const version = url.searchParams.get('version') ?? undefined;
 	const minStars = starsParam(url.searchParams.get('minStars'));
-	const query = { params: { query: { version, minStars } } };
+	const maxRank = rankParam(url.searchParams.get('maxRank'));
+	const query = { params: { query: { version, minStars, maxRank } } };
 	const against = [
 		...new Set(
 			selection(url.searchParams.get('against'))
@@ -197,7 +198,7 @@ export async function statsData(client: Client, url: URL) {
 		)
 	].slice(0, 4);
 	const versioned = tab !== 'trends';
-	const [cards, versions, overview, stats, counters, duos, pace, history] = await Promise.all([
+	const [cards, versions, overview, stats, counters, duos, tox, pace, history] = await Promise.all([
 		versioned
 			? client.GET('/api/cards', { params: { query: { lang: getLocale() } } }).then(ok)
 			: [],
@@ -207,11 +208,18 @@ export async function statsData(client: Client, url: URL) {
 		tab === 'counters' && against.length
 			? client
 					.GET('/api/stats/counters', {
-						params: { query: { version, against: against.join(','), minStars } }
+						params: { query: { version, against: against.join(','), minStars, maxRank } }
 					})
 					.then(ok)
 			: null,
 		tab === 'duos' ? client.GET('/api/stats/duos', query).then(ok) : [],
+		tab === 'tox'
+			? client
+					.GET('/api/stats/tox', {
+						params: { query: { version, minStars, maxRank, lang: getLocale() } }
+					})
+					.then(ok)
+			: null,
 		tab === 'length' ? client.GET('/api/stats/pace', query).then(ok) : null,
 		tab === 'trends' ? client.GET('/api/stats/history').then(ok) : null
 	]);
@@ -220,11 +228,13 @@ export async function statsData(client: Client, url: URL) {
 		cards,
 		versions: versions.map((v) => v.version),
 		minStars,
+		maxRank,
 		overview,
 		stats,
 		against,
 		counters,
 		duos,
+		tox,
 		pace,
 		history
 	};

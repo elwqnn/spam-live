@@ -80,7 +80,8 @@
 		options: [
 			{ value: 'votes', label: m.sort_votes() },
 			{ value: 'recent', label: m.sort_recent() },
-			{ value: 'winrate', label: m.win_rate() }
+			{ value: 'winrate', label: m.win_rate() },
+			{ value: 'stars', label: m.stars_per_game() }
 		]
 	});
 </script>

@@ -81,14 +81,31 @@ struct IndexEntry {
     loading: Option<Loading>,
 }
 
-#[derive(Deserialize)]
-struct Loading {
-    me: Option<LoadingMe>,
+#[derive(Deserialize, Default)]
+pub(crate) struct Loading {
+    me: Option<LoadingPlayer>,
+    opponent: Option<LoadingPlayer>,
 }
 
 #[derive(Deserialize)]
-struct LoadingMe {
+struct LoadingPlayer {
     stars: Option<i32>,
+    rank: Option<i32>,
+}
+
+pub(crate) type SeatValues = [Option<i32>; 2];
+
+impl Loading {
+    pub(crate) fn seats(&self, seat: i16) -> (SeatValues, SeatValues) {
+        let (mut stars, mut rank) = ([None; 2], [None; 2]);
+        for (s, p) in [(seat, &self.me), (1 - seat, &self.opponent)] {
+            if let Some(p) = p {
+                stars[s as usize] = p.stars.filter(|v| *v >= 0);
+                rank[s as usize] = p.rank.filter(|r| *r > 0);
+            }
+        }
+        (stars, rank)
+    }
 }
 
 pub(crate) struct Match {
@@ -104,7 +121,8 @@ pub(crate) struct Match {
     end_utc: DateTime<Utc>,
     duration_ms: i64,
     turn_count: i32,
-    stars: Option<i32>,
+    stars: SeatValues,
+    rank: SeatValues,
 }
 
 pub fn valid_game_uid(s: &str) -> bool {
@@ -176,6 +194,7 @@ pub(crate) fn parse_entry(raw: Value, now: DateTime<Utc>) -> Result<Match, Strin
         return Err("WinnerId is not a player of the match".into());
     };
     let cards = if seat == 0 { [mine, theirs] } else { [theirs, mine] };
+    let (stars, rank) = e.loading.unwrap_or_default().seats(seat);
     Ok(Match {
         game_uid: e.game_uid,
         app_version: e.app_version,
@@ -189,7 +208,8 @@ pub(crate) fn parse_entry(raw: Value, now: DateTime<Utc>) -> Result<Match, Strin
         end_utc: e.end_utc,
         duration_ms: e.duration_ms,
         turn_count: e.turn_count,
-        stars: e.loading.and_then(|l| l.me).and_then(|m| m.stars),
+        stars,
+        rank,
     })
 }
 
@@ -362,13 +382,12 @@ pub(crate) async fn store(
     m: &Match,
     source: &str,
 ) -> Result<Status, sqlx::Error> {
-    let mut stars = [None, None];
-    stars[m.seat as usize] = m.stars;
     let mut tx = db.begin().await?;
     let inserted = sqlx::query(
         "INSERT INTO matches (game_uid, app_version, game_mode, is_ai, start_utc, end_utc, duration_ms,
-             turn_count, seat0_cards, seat1_cards, winner_seat, is_draw, seat0_stars, seat1_stars)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+             turn_count, seat0_cards, seat1_cards, winner_seat, is_draw, seat0_stars, seat1_stars, seat0_rank,
+             seat1_rank)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
          ON CONFLICT (game_uid) DO NOTHING",
     )
     .bind(&m.game_uid)
@@ -383,8 +402,10 @@ pub(crate) async fn store(
     .bind(&m.cards[1])
     .bind(m.winner_seat)
     .bind(m.winner_seat.is_none())
-    .bind(stars[0])
-    .bind(stars[1])
+    .bind(m.stars[0])
+    .bind(m.stars[1])
+    .bind(m.rank[0])
+    .bind(m.rank[1])
     .execute(&mut *tx)
     .await?
     .rows_affected()
@@ -419,20 +440,12 @@ pub(crate) async fn store(
             || sorted(&seat0) != sorted(&m.cards[0])
             || sorted(&seat1) != sorted(&m.cards[1])
             || winner != m.winner_seat;
-        if disputed {
-            stars = [None, None];
-        }
-        sqlx::query(
-            "UPDATE matches SET disputed = disputed OR $2,
-                 seat0_stars = COALESCE(seat0_stars, $3), seat1_stars = COALESCE(seat1_stars, $4)
-             WHERE game_uid = $1",
-        )
-        .bind(&m.game_uid)
-        .bind(disputed)
-        .bind(stars[0])
-        .bind(stars[1])
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query("UPDATE matches SET disputed = disputed OR $2 WHERE game_uid = $1")
+            .bind(&m.game_uid)
+            .bind(disputed)
+            .execute(&mut *tx)
+            .await?;
+        fill_seats(&mut *tx, &m.game_uid, m.seat, m.stars, m.rank).await?;
     }
     sqlx::query("INSERT INTO uploads (game_uid, user_id, seat, source) VALUES ($1, $2, $3, $4)")
         .bind(&m.game_uid)
@@ -443,6 +456,32 @@ pub(crate) async fn store(
         .await?;
     tx.commit().await?;
     Ok(Status::New)
+}
+
+pub(crate) async fn fill_seats(
+    db: impl sqlx::PgExecutor<'_>,
+    game_uid: &str,
+    seat: i16,
+    stars: SeatValues,
+    rank: SeatValues,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE matches SET
+             seat0_stars = CASE WHEN $2 = 0 THEN COALESCE($3, seat0_stars) ELSE COALESCE(seat0_stars, $3) END,
+             seat1_stars = CASE WHEN $2 = 1 THEN COALESCE($4, seat1_stars) ELSE COALESCE(seat1_stars, $4) END,
+             seat0_rank = CASE WHEN $2 = 0 THEN COALESCE($5, seat0_rank) ELSE COALESCE(seat0_rank, $5) END,
+             seat1_rank = CASE WHEN $2 = 1 THEN COALESCE($6, seat1_rank) ELSE COALESCE(seat1_rank, $6) END
+         WHERE game_uid = $1 AND NOT disputed",
+    )
+    .bind(game_uid)
+    .bind(seat)
+    .bind(stars[0])
+    .bind(stars[1])
+    .bind(rank[0])
+    .bind(rank[1])
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 pub(crate) fn multipart_error(e: axum::extract::multipart::MultipartError) -> ApiError {

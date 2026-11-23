@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { percent, winRateColor, type CardMap, type Schemas } from '#ui';
+	import { percent, signed, winRateColor, type CardMap, type Schemas } from '#ui';
 	import { art, href } from '$host';
 	import { cardPreview } from '#ui/components/CardPreview.svelte';
 	import CardThumb from '#ui/components/CardThumb.svelte';
@@ -13,11 +13,6 @@
 	}: { data: Schemas['Duo'][]; stats: Schemas['CardStats'][]; catalog: CardMap } = $props();
 
 	const number = new Intl.NumberFormat(getLocale());
-	const points = new Intl.NumberFormat(getLocale(), {
-		minimumFractionDigits: 1,
-		maximumFractionDigits: 1,
-		signDisplay: 'exceptZero'
-	});
 	const rates = $derived(new Map(stats.map((s) => [s.card, s.winRate])));
 	const podium = $derived(data.slice(0, 3));
 	const ladder = $derived(data.slice(3));
@@ -31,12 +26,12 @@
 		const value = Math.round((duo.winRate - (a + b) / 2) * 1000) / 10;
 		return {
 			sign: Math.sign(value),
-			text: m.points({ value: points.format(value) }),
+			text: m.points({ value: signed(value) }),
 			label:
 				value > 0
-					? m.duos_synergy_up({ value: points.format(Math.abs(value)) })
+					? m.duos_synergy_up({ value: signed(Math.abs(value)) })
 					: value < 0
-						? m.duos_synergy_down({ value: points.format(Math.abs(value)) })
+						? m.duos_synergy_down({ value: signed(Math.abs(value)) })
 						: m.duos_synergy_none()
 		};
 	};

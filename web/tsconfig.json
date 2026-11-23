@@ -11,6 +11,7 @@
 		"src",
 		"../packages/ui/src",
 		"vite.config.ts",
+		"paraglide.ts",
 		"prettier.config.js",
 		"eslint.config.js"
 	]

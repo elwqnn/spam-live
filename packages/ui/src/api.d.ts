@@ -916,6 +916,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stats/tox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["tox_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/steam/news": {
         parameters: {
             query?: never;
@@ -1199,6 +1215,10 @@ export interface components {
             cards: string[];
             /** Format: int64 */
             games: number;
+            /** Format: int64 */
+            starsGames: number;
+            /** Format: double */
+            starsPerGame?: number | null;
             /** Format: double */
             winRate?: number | null;
             /** Format: double */
@@ -1213,10 +1233,10 @@ export interface components {
             talents?: number[] | null;
         };
         /** @enum {string} */
-        DeckSort: "votes" | "recent" | "winrate";
+        DeckSort: "votes" | "recent" | "winrate" | "stars";
         DeckStats: {
-            all: components["schemas"]["KeyStats"];
-            current: components["schemas"]["KeyStats"];
+            all: components["schemas"]["KeyDetail"];
+            current: components["schemas"]["KeyDetail"];
             version: string;
         };
         /** @enum {string} */
@@ -1439,9 +1459,23 @@ export interface components {
             reason?: string | null;
             status: components["schemas"]["ImportStatus"];
         };
+        KeyDetail: components["schemas"]["KeyStats"] & {
+            /** Format: int64 */
+            firstGames: number;
+            /** Format: double */
+            firstWinRate?: number | null;
+            /** Format: int64 */
+            secondGames: number;
+            /** Format: double */
+            secondWinRate?: number | null;
+        };
         KeyStats: {
             /** Format: int64 */
             games: number;
+            /** Format: int64 */
+            starsGames: number;
+            /** Format: double */
+            starsPerGame?: number | null;
             /** Format: double */
             winRate?: number | null;
             /** Format: double */
@@ -1643,7 +1677,7 @@ export interface components {
             talents: number[];
         };
         /** @enum {string} */
-        StatsSort: "winrate" | "games";
+        StatsSort: "winrate" | "games" | "stars";
         /** @enum {string} */
         Status: "new" | "known" | "rejected";
         SteamNews: {
@@ -1691,6 +1725,38 @@ export interface components {
             winRate?: number | null;
             /** Format: int64 */
             wins: number;
+        };
+        ToxShop: {
+            /** Format: int64 */
+            games: number;
+            tox: components["schemas"]["ToxShopStats"][];
+        };
+        ToxShopStats: {
+            /** Format: double */
+            banRate: number;
+            /** Format: int64 */
+            banned: number;
+            /** Format: int64 */
+            bought: number;
+            /** Format: int64 */
+            boughtGames: number;
+            /** Format: double */
+            boughtWinRate?: number | null;
+            /** Format: double */
+            boughtWinScore?: number | null;
+            image: boolean;
+            name?: string | null;
+            /** Format: int64 */
+            offered: number;
+            /** Format: double */
+            pickRate: number;
+            rarity?: string | null;
+            /** Format: int64 */
+            skippedGames: number;
+            /** Format: double */
+            skippedWinRate?: number | null;
+            /** Format: uuid */
+            tox: string;
         };
         ToxStats: {
             /** Format: double */
@@ -2478,7 +2544,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Public decks. author=me lists the decks of the caller with drafts. Page with offset for sort=votes and sort=winrate, and with before (publication time) for sort=recent. games, wins and winRate are the stats of the deck key for the latest catalog version. winRate is null at 0 games. winScore is the lower bound of the 95 % Wilson score interval of winRate, null at 0 games. sort=votes orders by upvotes - downvotes, then upvotes. sort=winrate orders by winScore, then upvotes - downvotes. q matches part of the deck name, without case. myVote is 1 (up), -1 (down) or null (no vote or no login). */
+            /** @description Public decks. author=me lists the decks of the caller with drafts. Page with offset for sort=votes, winrate and stars, and with before (publication time) for sort=recent. games, wins and winRate are the stats of the deck key for the latest catalog version. winRate is null at 0 games. winScore is the lower bound of the 95 % Wilson score interval of winRate, null at 0 games. sort=votes orders by upvotes - downvotes, then upvotes. sort=winrate orders by winScore, then upvotes - downvotes. sort=stars orders by starsPerGame, then games. starsPerGame: the mean star change of the seats with replay end data, null at 0. q matches part of the deck name, without case. myVote is 1 (up), -1 (down) or null (no vote or no login). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2697,7 +2763,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description myVote is 1 (up), -1 (down) or null (no vote or no login). */
+            /** @description myVote is 1 (up), -1 (down) or null (no vote or no login). stats: the deck key stats for the latest catalog version and for all versions. starsPerGame: the mean star change of the seats with replay end data, null at 0. firstWinRate and secondWinRate: the win rate when the deck plays first or second, from the replay end data, null at 0 games. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2891,6 +2957,8 @@ export interface operations {
                 version?: string;
                 /** @example 30 */
                 minStars?: number;
+                /** @example 500 */
+                maxRank?: number;
             };
             header?: never;
             path: {
@@ -3833,6 +3901,8 @@ export interface operations {
                 trend?: components["schemas"]["Trend"];
                 /** @example 30 */
                 minStars?: number;
+                /** @example 500 */
+                maxRank?: number;
             };
             header?: never;
             path?: never;
@@ -3866,6 +3936,8 @@ export interface operations {
                 version?: string;
                 /** @example 30 */
                 minStars?: number;
+                /** @example 500 */
+                maxRank?: number;
             };
             header?: never;
             path: {
@@ -3910,6 +3982,8 @@ export interface operations {
                 version?: string;
                 /** @example 30 */
                 minStars?: number;
+                /** @example 500 */
+                maxRank?: number;
                 /** @example en */
                 lang?: string;
             };
@@ -3922,7 +3996,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description From the decoded replays of ranked human matches, not disputed, no mirror. Base: the seats whose deck has the card and that have replay events; games is their count. tox: each Tox bought on this card, games = the base seats with 1 buy or more, buyRate = games / base. talents: base = the seats with a replay of their own player; each talent id picked on this card, pickRate = games / base. name is in lang (default en). Both lists are sorted by winScore, games, descending, then id. damage: the mean damage done and taken by this card, null at 0 games. */
+            /** @description From the decoded replays of ranked human matches, not disputed, no mirror. Base: the seats whose deck has the card and that have replay events; games is their count. tox: each Tox bought on this card, games = the base seats with 1 buy or more, buyRate = games / base. talents: base = the seats with talent data (a replay of their own player, or a replay with the end message of the match); each talent id picked on this card, pickRate = games / base. name is in lang (default en). Both lists are sorted by winScore, games, descending, then id. damage: the mean damage done and taken by this card, null at 0 games. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3958,6 +4032,8 @@ export interface operations {
                 against?: string;
                 /** @example 30 */
                 minStars?: number;
+                /** @example 500 */
+                maxRank?: number;
             };
             header?: never;
             path?: never;
@@ -3993,6 +4069,8 @@ export interface operations {
                 limit?: number;
                 /** @example 30 */
                 minStars?: number;
+                /** @example 500 */
+                maxRank?: number;
             };
             header?: never;
             path?: never;
@@ -4000,7 +4078,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Ranked human matches, not disputed, no mirror. winRate is null at 0 games. winScore is the lower bound of the 95 % Wilson score interval of winRate, null at 0 games. sort=winrate orders by winScore. */
+            /** @description Ranked human matches, not disputed, no mirror. winRate is null at 0 games. winScore is the lower bound of the 95 % Wilson score interval of winRate, null at 0 games. starsPerGame: the mean star change of the seats with replay end data, null at 0; starsGames: their count. sort=winrate orders by winScore, sort=stars by starsPerGame, then games. maxRank (100, 500 or 1000) keeps the seats with a known ladder placement of maxRank or better. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4026,6 +4104,8 @@ export interface operations {
                 version?: string;
                 /** @example 30 */
                 minStars?: number;
+                /** @example 500 */
+                maxRank?: number;
             };
             header?: never;
             path?: never;
@@ -4079,6 +4159,8 @@ export interface operations {
                 version?: string;
                 /** @example 30 */
                 minStars?: number;
+                /** @example 500 */
+                maxRank?: number;
             };
             header?: never;
             path?: never;
@@ -4112,6 +4194,8 @@ export interface operations {
                 version?: string;
                 /** @example 30 */
                 minStars?: number;
+                /** @example 500 */
+                maxRank?: number;
             };
             header?: never;
             path?: never;
@@ -4126,6 +4210,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaceStats"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    tox_stats: {
+        parameters: {
+            query?: {
+                /** @example all */
+                version?: string;
+                /** @example 30 */
+                minStars?: number;
+                /** @example 500 */
+                maxRank?: number;
+                /** @example en */
+                lang?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description From the shop windows in the end message of decoded replays of ranked human matches, not disputed, no mirror. games: the seats with shop window data. tox: 1 row for each catalog Tox id in an offer. offered: the shop windows that offered it; bought: the windows where the player bought it; pickRate = bought / offered. boughtGames: the seats that bought it 1 time or more, with boughtWinRate and boughtWinScore (Wilson lower bound). skippedGames: the seats that saw it in an offer and did not buy it, with skippedWinRate. banned: the seats that banned it (the id of the ban; a ban removes all the rarities of a Tox); banRate = banned / games. name is in lang (default en). Sorted by boughtWinScore descending, offered descending, then id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToxShop"];
                 };
             };
             400: {

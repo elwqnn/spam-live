@@ -4,7 +4,7 @@
 	import { Download04Icon, Message01Icon } from '@hugeicons/core-free-icons';
 	import { goto, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { client, href, loginHref, writes, type Schemas } from '#lib';
+	import { client, href, loginHref, saveLanguage, writes, type Schemas } from '#lib';
 	import AccountMenu from '@spam-live/ui/components/AccountMenu.svelte';
 	import CardPreview from '@spam-live/ui/components/CardPreview.svelte';
 	import CommandPalette from '@spam-live/ui/components/CommandPalette.svelte';
@@ -187,7 +187,15 @@
 					{/each}
 				</nav>
 				<div class="ml-auto flex min-w-0 flex-wrap items-center gap-3">
-					<CommandPalette bind:this={palette} {mac} onfeedback={() => feedback?.open()} />
+					<CommandPalette
+						bind:this={palette}
+						{mac}
+						onfeedback={() => feedback?.open()}
+						onlanguage={(locale) => {
+							saveLanguage(locale);
+							location.assign(localizeHref(page.url.pathname + page.url.search, { locale }));
+						}}
+					/>
 					<Tooltip content={m.feedback_title()}>
 						{#snippet children(tip)}
 							<Button
@@ -251,6 +259,7 @@
 								href={localizeHref(page.url.pathname + page.url.search, { locale })}
 								hreflang={locale}
 								rel="external"
+								onclick={() => saveLanguage(locale)}
 								aria-current={locale === getLocale() ? 'true' : undefined}
 								class="eyebrow text-muted-foreground transition-colors hover:text-foreground aria-current:text-foreground"
 								>{locale}</a

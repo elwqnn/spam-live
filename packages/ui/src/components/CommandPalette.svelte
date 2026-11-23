@@ -3,7 +3,6 @@
 	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import { ArrowDown02Icon, ArrowUp02Icon, Search01Icon } from '@hugeicons/core-free-icons';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/state';
 	import { entryName, glossaryAnchor, type Card, type Schemas } from '#ui';
 	import { art, client, href } from '$host';
 	import { highlight, search } from '#ui/search.js';
@@ -12,7 +11,7 @@
 	import * as Command from '#ui/components/ui/command/index.js';
 	import * as Dialog from '#ui/components/ui/dialog/index.js';
 	import { m } from '$paraglide/messages.js';
-	import { getLocale, locales, localizeHref, type Locale } from '$paraglide/runtime.js';
+	import { getLocale, locales, type Locale } from '$paraglide/runtime.js';
 	import CardBadge, { ELEMENTS, RARITIES } from './CardBadge.svelte';
 	import CardBadgeStack from './CardBadgeStack.svelte';
 	import ToxIcon from './ToxIcon.svelte';
@@ -21,13 +20,12 @@
 		mac,
 		onfeedback,
 		download = true,
-		onlanguage = (locale) =>
-			location.assign(localizeHref(page.url.pathname + page.url.search, { locale }))
+		onlanguage
 	}: {
 		mac: boolean;
 		onfeedback: () => void;
 		download?: boolean;
-		onlanguage?: (locale: Locale) => void;
+		onlanguage: (locale: Locale) => void;
 	} = $props();
 
 	const LANGUAGES: Record<Locale, string> = { en: 'English', fr: 'Français' };

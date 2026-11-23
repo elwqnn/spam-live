@@ -128,6 +128,7 @@ struct Version {
 
 pub struct Catalog {
     versions: Vec<Version>,
+    known_tox: Vec<Uuid>,
 }
 
 pub fn parse_version(s: &str) -> Option<Vec<u64>> {
@@ -219,7 +220,11 @@ impl Catalog {
         if let Some(w) = versions.windows(2).find(|w| w[0].key == w[1].key) {
             return Err(format!("duplicate catalog version {}", w[0].name));
         }
-        Ok(Self { versions })
+        let mut known_tox: Vec<Uuid> =
+            versions.iter().flat_map(|v| v.tox.keys()).filter_map(|id| id.parse().ok()).collect();
+        known_tox.sort();
+        known_tox.dedup();
+        Ok(Self { versions, known_tox })
     }
 
     pub fn version_names(&self) -> impl Iterator<Item = &str> {
@@ -238,6 +243,10 @@ impl Catalog {
     #[cfg(feature = "seed")]
     pub fn tox_ids(&self) -> Vec<Uuid> {
         self.versions[0].tox.keys().filter_map(|id| id.parse().ok()).collect()
+    }
+
+    pub fn known_tox(&self) -> &[Uuid] {
+        &self.known_tox
     }
 
     pub fn previous(&self, version: &str) -> Option<&str> {

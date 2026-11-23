@@ -3,16 +3,23 @@ use std::{
     error::Error,
 };
 
+use serde::Deserialize;
 use serde_json::Value;
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
-use crate::matches::{gunzip, split_replay};
+use crate::matches::{Loading, SeatValues, fill_seats, gunzip, split_replay};
 
-pub const DECODER_VERSION: i32 = 1;
+pub const DECODER_VERSION: i32 = 2;
 
+const GAME_END: u16 = 2001;
 const NEW_TURN: u16 = 2003;
 const SHOP_BUY: u16 = 2020;
+const MAX_PLAYERS: i32 = 8;
+const MAX_WINDOWS: usize = 200;
+const MAX_OFFERS: usize = 3;
+const MAX_TURN: i32 = 1000;
+const MAX_STARS_DELTA: i32 = 5;
 const TRUNCATED: &str = "replay is truncated";
 
 pub struct ShopBuy {
@@ -43,12 +50,68 @@ pub struct HpTurn {
     pub hp: i32,
 }
 
+pub struct SeatEnd {
+    pub seat: i16,
+    pub stars_delta: Option<i32>,
+    pub first: Option<bool>,
+}
+
+pub struct ShopWindow {
+    pub seat: i16,
+    pub idx: i32,
+    pub turn: i32,
+    pub offers: Vec<Uuid>,
+    pub action: String,
+    pub bought: Option<i16>,
+    pub banned: Option<Uuid>,
+}
+
+struct GameEnd {
+    seats: Vec<SeatEnd>,
+    windows: Vec<ShopWindow>,
+    talents: Vec<TalentPick>,
+}
+
 pub struct Decoded {
     pub uploader_seat: i16,
     pub shop_buys: Vec<ShopBuy>,
     pub talents: Vec<TalentPick>,
     pub damage: Vec<CardDamage>,
     pub hp: Vec<HpTurn>,
+    pub ends: Vec<SeatEnd>,
+    pub windows: Vec<ShopWindow>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EndJson {
+    winner: Uuid,
+    loser: Uuid,
+    starter: Option<String>,
+    cards_winner: Vec<EndCard>,
+    cards_loser: Vec<EndCard>,
+    match_stats_winner: EndStats,
+    match_stats_loser: EndStats,
+}
+
+#[derive(Deserialize)]
+struct EndCard {
+    id: Uuid,
+    talent: i64,
+}
+
+#[derive(Deserialize)]
+struct EndStats {
+    shop: Vec<EndShop>,
+}
+
+#[derive(Deserialize)]
+struct EndShop {
+    turn: i32,
+    offers: Vec<Uuid>,
+    action: String,
+    bought: Option<i64>,
+    banned: Option<String>,
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -159,19 +222,144 @@ fn shop_buy(p: &[u8]) -> Option<(i16, String, String, String)> {
     r.0.is_empty().then_some((seat, uid, tox, equipped))
 }
 
+fn game_end(p: &[u8], players: [Option<Uuid>; 2], decks: [&[Uuid]; 2], result: Option<i16>) -> Option<GameEnd> {
+    let seat_of = |id: Uuid| (0..2).find(|&s| players[s] == Some(id));
+    let mut r = Reader(p.get(2..)?);
+    let count = r.i32()?;
+    if !(0..=MAX_PLAYERS).contains(&count) {
+        return None;
+    }
+    let mut delta = [None; 2];
+    for _ in 0..count {
+        let id = Uuid::parse_str(&r.str16()?).ok();
+        r.str16()?;
+        for _ in 0..4 {
+            r.i32()?;
+        }
+        let stars_delta = r.i32()?;
+        r.take(1)?;
+        r.str16()?;
+        for _ in 0..4 {
+            r.i32()?;
+        }
+        if let Some(s) = id.and_then(seat_of) {
+            delta[s].get_or_insert(stars_delta);
+        }
+    }
+    let json = r.str16()?;
+    if !r.0.is_empty() {
+        return None;
+    }
+    let end: EndJson = serde_json::from_str(&json).ok()?;
+    let (winner, loser) = (seat_of(end.winner)?, seat_of(end.loser)?);
+    if winner == loser || result.is_some_and(|w| w as usize != winner) {
+        return None;
+    }
+    let starter = end.starter.as_deref().and_then(|id| Uuid::parse_str(id).ok()).and_then(seat_of);
+    let mut windows = Vec::new();
+    let mut talents = Vec::new();
+    for (seat, cards, stats) in
+        [(winner, end.cards_winner, end.match_stats_winner), (loser, end.cards_loser, end.match_stats_loser)]
+    {
+        if stats.shop.len() > MAX_WINDOWS {
+            return None;
+        }
+        for (idx, w) in stats.shop.into_iter().enumerate() {
+            let known = matches!(w.action.as_str(), "b" | "r" | "s" | "x");
+            if !known || w.offers.len() > MAX_OFFERS || !(0..=MAX_TURN).contains(&w.turn) {
+                return None;
+            }
+            let bought = match (w.action.as_str(), w.bought) {
+                ("b", Some(i)) => Some(i16::try_from(i).ok().filter(|i| (0..w.offers.len() as i16).contains(i))?),
+                ("b", None) => return None,
+                _ => None,
+            };
+            let banned = match w.banned.as_deref() {
+                None | Some("") => None,
+                Some(id) => Some(Uuid::parse_str(id).ok()?),
+            };
+            windows.push(ShopWindow {
+                seat: seat as i16,
+                idx: idx as i32,
+                turn: w.turn,
+                offers: w.offers,
+                action: w.action,
+                bought,
+                banned,
+            });
+        }
+        for c in cards {
+            if let Some(talent) = i16::try_from(c.talent).ok().filter(|t| *t >= 1)
+                && decks[seat].contains(&c.id)
+            {
+                talents.push(TalentPick { seat: seat as i16, card: c.id, talent });
+            }
+        }
+    }
+    let fits = |s: usize, d: i32| {
+        (-MAX_STARS_DELTA..=MAX_STARS_DELTA).contains(&d)
+            && result.is_none_or(|w| if w as usize == s { d >= 0 } else { d <= 0 })
+    };
+    let seats = (0..2)
+        .map(|s| SeatEnd {
+            seat: s as i16,
+            stars_delta: delta[s].filter(|&d| fits(s, d)),
+            first: starter.map(|f| f == s),
+        })
+        .collect();
+    Some(GameEnd { seats, windows, talents })
+}
+
 fn int(v: i64) -> i32 {
     v.clamp(i32::MIN.into(), i32::MAX.into()) as i32
 }
 
-pub fn decode(gz: &[u8], seat0_cards: &[Uuid], seat1_cards: &[Uuid]) -> Result<Decoded, String> {
-    let raw = gunzip(gz)?;
-    let (header, body) = split_replay(&raw)?;
+fn read_header(raw: &[u8]) -> Result<(Value, i16, &[u8]), String> {
+    let (header, body) = split_replay(raw)?;
     let header: Value = serde_json::from_slice(header).map_err(|_| "invalid replay header")?;
-    let uploader_seat: i16 = match header.get("Seat").and_then(Value::as_i64) {
-        Some(0) => 0,
-        Some(1) => 1,
-        _ => return Err("replay Seat must be 0 or 1".into()),
+    match header.get("Seat").and_then(Value::as_i64) {
+        Some(seat @ (0 | 1)) => Ok((header, seat as i16, body)),
+        _ => Err("replay Seat must be 0 or 1".into()),
+    }
+}
+
+pub type SeatHeader = (i16, SeatValues, SeatValues);
+
+pub fn decode_replay(
+    gz: &[u8],
+    seat0_cards: &[Uuid],
+    seat1_cards: &[Uuid],
+    result: Option<i16>,
+) -> (Option<SeatHeader>, Result<Decoded, String>) {
+    let raw = match gunzip(gz) {
+        Ok(raw) => raw,
+        Err(e) => return (None, Err(e)),
     };
+    let (header, seat, body) = match read_header(&raw) {
+        Ok(parts) => parts,
+        Err(e) => return (None, Err(e)),
+    };
+    let loading: Loading =
+        header.get("Loading").and_then(|l| serde_json::from_value(l.clone()).ok()).unwrap_or_default();
+    let (stars, rank) = loading.seats(seat);
+    (Some((seat, stars, rank)), decode_body(&header, seat, body, [seat0_cards, seat1_cards], result))
+}
+
+pub fn decode(gz: &[u8], seat0_cards: &[Uuid], seat1_cards: &[Uuid], result: Option<i16>) -> Result<Decoded, String> {
+    decode_replay(gz, seat0_cards, seat1_cards, result).1
+}
+
+fn decode_body(
+    header: &Value,
+    uploader_seat: i16,
+    body: &[u8],
+    decks: [&[Uuid]; 2],
+    result: Option<i16>,
+) -> Result<Decoded, String> {
+    let id = |key: &str| header.get(key).and_then(Value::as_str).and_then(|id| Uuid::parse_str(id).ok());
+    let mut players = [None; 2];
+    players[uploader_seat as usize] = id("AccountId");
+    players[1 - uploader_seat as usize] = id("OpponentId");
     let mut r = Reader(body);
     let count = r.u32().ok_or(TRUNCATED)?;
     if header.get("MessageCount").and_then(Value::as_u64).is_some_and(|n| n != u64::from(count)) {
@@ -189,11 +377,11 @@ pub fn decode(gz: &[u8], seat0_cards: &[Uuid], seat1_cards: &[Uuid]) -> Result<D
         return Err("data after the last message".into());
     }
 
-    let decks = [seat0_cards, seat1_cards];
     let mut uids: HashMap<&str, Uuid> = HashMap::new();
     let mut last: HashMap<(i64, Uuid), CardState> = HashMap::new();
     let mut hp: BTreeMap<i32, [i64; 2]> = BTreeMap::new();
     let mut buys = Vec::new();
+    let mut end = None;
     let mut turn = 0;
     let snapshot = |last: &HashMap<(i64, Uuid), CardState>| {
         [0, 1].map(|s| {
@@ -218,6 +406,7 @@ pub fn decode(gz: &[u8], seat0_cards: &[Uuid], seat1_cards: &[Uuid]) -> Result<D
                 let (seat, uid, tox, equipped) = shop_buy(payload).ok_or("invalid shop buy message")?;
                 buys.push((seat, turn, uid, tox, equipped));
             }
+            GAME_END => end = game_end(payload, players, decks, result).or(end),
             _ => {}
         }
         for c in cards(payload) {
@@ -243,13 +432,20 @@ pub fn decode(gz: &[u8], seat0_cards: &[Uuid], seat1_cards: &[Uuid]) -> Result<D
         })
         .collect();
     let last = &last;
-    let talents = decks[uploader_seat as usize]
-        .iter()
-        .filter_map(|&card| {
-            let talent = i16::try_from(last.get(&(uploader_seat.into(), card))?.talent).ok().filter(|t| *t >= 1)?;
-            Some(TalentPick { seat: uploader_seat, card, talent })
-        })
-        .collect();
+    let (ends, windows, talents) = match end {
+        Some(GameEnd { seats, windows, talents }) => (seats, windows, talents),
+        None => {
+            let talents = decks[uploader_seat as usize]
+                .iter()
+                .filter_map(|&card| {
+                    let state = last.get(&(uploader_seat.into(), card))?;
+                    let talent = i16::try_from(state.talent).ok().filter(|t| *t >= 1)?;
+                    Some(TalentPick { seat: uploader_seat, card, talent })
+                })
+                .collect();
+            (Vec::new(), Vec::new(), talents)
+        }
+    };
     let damage = (0..2)
         .flat_map(|s| {
             decks[s].iter().filter_map(move |&card| {
@@ -262,7 +458,7 @@ pub fn decode(gz: &[u8], seat0_cards: &[Uuid], seat1_cards: &[Uuid]) -> Result<D
         .into_iter()
         .flat_map(|(turn, hp)| (0..2).map(move |s| HpTurn { seat: s as i16, turn, hp: int(hp[s]) }))
         .collect();
-    Ok(Decoded { uploader_seat, shop_buys, talents, damage, hp })
+    Ok(Decoded { uploader_seat, shop_buys, talents, damage, hp, ends, windows })
 }
 
 #[derive(FromRow)]
@@ -281,8 +477,8 @@ impl Stored {
 }
 
 pub async fn decode_match(db: &PgPool, game_uid: &str) -> Result<(), Box<dyn Error + Send + Sync>> {
-    let Some((seat0, seat1)): Option<(Vec<Uuid>, Vec<Uuid>)> =
-        sqlx::query_as("SELECT seat0_cards, seat1_cards FROM matches WHERE game_uid = $1")
+    let Some((seat0, seat1, winner)): Option<(Vec<Uuid>, Vec<Uuid>, Option<i16>)> =
+        sqlx::query_as("SELECT seat0_cards, seat1_cards, winner_seat FROM matches WHERE game_uid = $1")
             .bind(game_uid)
             .fetch_optional(db)
             .await?
@@ -318,9 +514,15 @@ pub async fn decode_match(db: &PgPool, game_uid: &str) -> Result<(), Box<dyn Err
             }
             if results[i].is_none() {
                 let (data, decks) = (r.data.clone(), [seat0.clone(), seat1.clone()]);
-                let mut result = tokio::task::spawn_blocking(move || decode(&data, &decks[0], &decks[1])).await?;
+                let (values, mut result) =
+                    tokio::task::spawn_blocking(move || decode_replay(&data, &decks[0], &decks[1], winner)).await?;
                 if result.as_ref().is_ok_and(|d| d.uploader_seat != r.seat) {
                     result = Err("replay Seat does not match the index entry".into());
+                }
+                if let Some((seat, stars, rank)) = values
+                    && seat == r.seat
+                {
+                    fill_seats(db, game_uid, seat, stars, rank).await?;
                 }
                 if let Err(reason) = &result {
                     tracing::warn!(game_uid, reason = %reason, "replay decode failed");
@@ -369,7 +571,9 @@ pub async fn write(
     sqlx::query(
         "WITH a AS (DELETE FROM shop_buys WHERE game_uid = $1 AND seat = $2),
              b AS (DELETE FROM talent_picks WHERE game_uid = $1 AND seat = $2),
-             c AS (DELETE FROM card_damage WHERE game_uid = $1 AND seat = $2)
+             c AS (DELETE FROM card_damage WHERE game_uid = $1 AND seat = $2),
+             d AS (DELETE FROM game_ends WHERE game_uid = $1 AND seat = $2),
+             e AS (DELETE FROM shop_windows WHERE game_uid = $1 AND seat = $2)
          DELETE FROM hp_turns WHERE game_uid = $1 AND seat = $2",
     )
     .bind(game_uid)
@@ -392,7 +596,7 @@ pub async fn write(
     .bind(DECODER_VERSION)
     .execute(&mut *tx)
     .await?;
-    let talents: Vec<&TalentPick> = d.talents.iter().filter(|t| own && t.seat == seat).collect();
+    let talents: Vec<&TalentPick> = d.talents.iter().filter(|t| t.seat == seat).collect();
     sqlx::query(
         "INSERT INTO talent_picks (game_uid, seat, card, talent, decoder_version)
          SELECT $1, $2, card, talent, $5 FROM unnest($3::uuid[], $4::smallint[]) AS t (card, talent)
@@ -429,6 +633,42 @@ pub async fn write(
     .bind(seat)
     .bind(hp.iter().map(|h| h.turn).collect::<Vec<_>>())
     .bind(hp.iter().map(|h| h.hp).collect::<Vec<_>>())
+    .bind(DECODER_VERSION)
+    .execute(&mut *tx)
+    .await?;
+    if let Some(end) = d.ends.iter().find(|e| e.seat == seat) {
+        sqlx::query(
+            "INSERT INTO game_ends (game_uid, seat, stars_delta, first, decoder_version) VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(game_uid)
+        .bind(seat)
+        .bind(end.stars_delta)
+        .bind(end.first)
+        .bind(DECODER_VERSION)
+        .execute(&mut *tx)
+        .await?;
+    }
+    let windows: Vec<&ShopWindow> = d.windows.iter().filter(|w| w.seat == seat).collect();
+    let offers: Vec<String> = windows
+        .iter()
+        .map(|w| format!("{{{}}}", w.offers.iter().map(Uuid::to_string).collect::<Vec<_>>().join(",")))
+        .collect();
+    sqlx::query(
+        "INSERT INTO shop_windows (game_uid, seat, idx, turn, offers, action, bought, banned, decoder_version)
+         SELECT $1, $2, idx, turn, offers::uuid[], action, bought, banned, $9
+         FROM unnest($3::int[], $4::int[], $5::text[], $6::text[], $7::smallint[], $8::uuid[])
+             AS t (idx, turn, offers, action, bought, banned)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(game_uid)
+    .bind(seat)
+    .bind(windows.iter().map(|w| w.idx).collect::<Vec<_>>())
+    .bind(windows.iter().map(|w| w.turn).collect::<Vec<_>>())
+    .bind(offers)
+    .bind(windows.iter().map(|w| w.action.as_str()).collect::<Vec<_>>())
+    .bind(windows.iter().map(|w| w.bought).collect::<Vec<_>>())
+    .bind(windows.iter().map(|w| w.banned).collect::<Vec<_>>())
     .bind(DECODER_VERSION)
     .execute(&mut *tx)
     .await?;

@@ -4,6 +4,7 @@
 	import { Badge } from '#ui/components/ui/badge/index.js';
 	import { m } from '$paraglide/messages.js';
 	import type { Reason } from '#ui/promote.js';
+	import { starsPerGame } from '#ui/stars.js';
 	import type { Writes } from '#ui/writes.js';
 	import Author from './Author.svelte';
 	import DeckCards from './DeckCards.svelte';
@@ -63,6 +64,15 @@
 		<div class="grid gap-0.5">
 			<dt class="eyebrow text-[10px] text-muted-foreground">{m.games()}</dt>
 			<dd class={{ 'lg:text-2xl': large }}>{deck.games}</dd>
+		</div>
+		<div class="grid gap-0.5">
+			<dt class="eyebrow text-[10px] text-muted-foreground">{m.stars_per_game()}</dt>
+			<dd>
+				{starsPerGame(deck.starsPerGame)}
+				<span class="text-xs text-muted-foreground"
+					>{m.games_count({ count: deck.starsGames })}</span
+				>
+			</dd>
 		</div>
 		<div class="grid gap-0.5">
 			<dt class="eyebrow text-[10px] text-muted-foreground">{m.added()}</dt>

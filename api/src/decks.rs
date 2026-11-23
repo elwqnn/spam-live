@@ -13,7 +13,12 @@ use sqlx::{FromRow, PgPool};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use crate::{ApiError, AppState, ErrorBody, auth::CurrentUser, matches::check_account, stats};
+use crate::{
+    ApiError, AppState, ErrorBody,
+    auth::CurrentUser,
+    matches::check_account,
+    stats::{self, RESULTS, TOTALS},
+};
 use sqlx::AssertSqlSafe;
 
 pub const MAX_IMPORT_BYTES: usize = 1 << 20;
@@ -130,8 +135,8 @@ pub struct DeckItem {
 #[derive(Serialize, ToSchema)]
 pub struct DeckStats {
     pub version: String,
-    pub current: stats::KeyStats,
-    pub all: stats::KeyStats,
+    pub current: stats::KeyDetail,
+    pub all: stats::KeyDetail,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -282,7 +287,10 @@ pub async fn preview(_user: CurrentUser, Json(body): Json<GuidePreview>) -> Resu
 
 #[utoipa::path(get, path = "/api/decks/{id}", tag = "decks", params(("id" = i64, Path, description = "Deck ID")),
     responses((status = 200, body = DeckDetail,
-        description = "myVote is 1 (up), -1 (down) or null (no vote or no login)."), (status = 404, body = ErrorBody)))]
+        description = "myVote is 1 (up), -1 (down) or null (no vote or no login). stats: the deck key stats for the \
+            latest catalog version and for all versions. starsPerGame: the mean star change of the seats with replay \
+            end data, null at 0. firstWinRate and secondWinRate: the win rate when the deck plays first or second, \
+            from the replay end data, null at 0 games."), (status = 404, body = ErrorBody)))]
 pub async fn get_deck(
     State(s): State<AppState>,
     user: Option<CurrentUser>,
@@ -394,6 +402,7 @@ pub enum DeckSort {
     Votes,
     Recent,
     Winrate,
+    Stars,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -414,11 +423,13 @@ pub struct DeckQuery {
 #[utoipa::path(get, path = "/api/decks", tag = "decks", params(DeckQuery),
     responses((status = 200, body = Vec<DeckItem>,
         description = "Public decks. author=me lists the decks of the caller with drafts. \
-            Page with offset for sort=votes and sort=winrate, and with before (publication time) for sort=recent. \
+            Page with offset for sort=votes, winrate and stars, and with before (publication time) for sort=recent. \
             games, wins and winRate are the stats of the deck key for the latest catalog version. \
             winRate is null at 0 games. winScore is the lower bound of the 95 % Wilson score interval of winRate, \
             null at 0 games. sort=votes orders by upvotes - downvotes, then upvotes. \
-            sort=winrate orders by winScore, then upvotes - downvotes. q matches part of the deck name, without case. \
+            sort=winrate orders by winScore, then upvotes - downvotes. sort=stars orders by starsPerGame, then games. \
+            starsPerGame: the mean star change of the seats with replay end data, null at 0. q matches part of the \
+            deck name, without case. \
             myVote is 1 (up), -1 (down) or null (no vote or no login)."),
         (status = 400, body = ErrorBody), (status = 401, body = ErrorBody)))]
 pub async fn list_decks(
@@ -450,16 +461,15 @@ pub async fn list_decks(
         DeckSort::Votes => "vc.upvotes - vc.downvotes DESC, vc.upvotes DESC, d.id DESC",
         DeckSort::Recent => "COALESCE(d.published_at, d.created_at) DESC, d.id DESC",
         DeckSort::Winrate => "ws.win_score DESC NULLS LAST, vc.upvotes - vc.downvotes DESC, d.id DESC",
+        DeckSort::Stars => "ws.stars_per_game DESC NULLS LAST, ws.games DESC NULLS LAST, d.id DESC",
     };
     let decks = sqlx::query_as(AssertSqlSafe(format!(
         "WITH ws AS (
-             SELECT deck_key, count(*) AS games, count(*) FILTER (WHERE win) AS wins,
-                 win_rate(count(*), count(*) FILTER (WHERE win)) AS win_rate,
-                 win_score(count(*), count(*) FILTER (WHERE win)) AS win_score
-             FROM deck_results WHERE app_version = $6 GROUP BY deck_key
+             SELECT r.deck_key, {TOTALS} FROM {RESULTS} WHERE r.app_version = $6 GROUP BY r.deck_key
          )
          SELECT {DECK_COLUMNS}, COALESCE(ws.games, 0) AS games, COALESCE(ws.wins, 0) AS wins, ws.win_rate,
-             ws.win_score, (SELECT v.value FROM votes v WHERE v.deck_id = d.id AND v.user_id = $9) AS my_vote
+             ws.win_score, ws.stars_per_game, COALESCE(ws.stars_games, 0) AS stars_games,
+             (SELECT v.value FROM votes v WHERE v.deck_id = d.id AND v.user_id = $9) AS my_vote
          {DECK_FROM} LEFT JOIN ws ON ws.deck_key = d.deck_key
          WHERE ($1::bigint IS NULL OR d.author_id = $1) AND (d.status = 'public' OR $2)
              AND ($3::uuid IS NULL OR $3 = ANY (d.cards))

@@ -50,8 +50,9 @@ async fn replay_stats(app: &Router, card: &str) -> Value {
     res.body
 }
 
-fn with_stars(mut e: Value, stars: i32) -> Value {
-    e["Loading"]["me"]["stars"] = json!(stars);
+fn with_stars(mut e: Value, me: i32, opponent: i32) -> Value {
+    e["Loading"]["me"]["stars"] = json!(me);
+    e["Loading"]["opponent"]["stars"] = json!(opponent);
     e
 }
 
@@ -112,8 +113,8 @@ async fn seat1_upload_first_keeps_match_seats(pool: PgPool) {
     let app = app(pool.clone());
     let (ua, a) = user(&pool, "76561190000000001").await;
     let (ub, b) = user(&pool, "76561190000000002").await;
-    let seat1 = with_stars(entry(1, 1, ACCOUNT_B, ACCOUNT_A, Some(ACCOUNT_B)), 35);
-    let seat0 = with_stars(entry(1, 0, ACCOUNT_A, ACCOUNT_B, Some(ACCOUNT_B)), 50);
+    let seat1 = with_stars(entry(1, 1, ACCOUNT_B, ACCOUNT_A, Some(ACCOUNT_B)), 35, 50);
+    let seat0 = with_stars(entry(1, 0, ACCOUNT_A, ACCOUNT_B, Some(ACCOUNT_B)), 49, 34);
     upload(&app, &b, std::slice::from_ref(&seat1), &[replay(&seat1)]).await;
     assert_eq!(events(&pool).await, [3, 2, 8, 4, 2]);
     assert_eq!(sources(&pool).await, [(0, Some(ub), false), (1, Some(ub), true)]);
@@ -132,11 +133,11 @@ async fn seat1_upload_first_keeps_match_seats(pool: PgPool) {
     assert_eq!(replay_stats(&app, SEAT0_CARDS[1]).await["talents"], json!([]));
     let (s0, s1): (Option<i32>, Option<i32>) =
         sqlx::query_as("SELECT seat0_stars, seat1_stars FROM matches").fetch_one(&pool).await.unwrap();
-    assert_eq!((s0, s1), (None, Some(35)));
+    assert_eq!((s0, s1), (Some(50), Some(35)));
     upload(&app, &a, std::slice::from_ref(&seat0), &[replay(&seat0)]).await;
     let (s0, s1, disputed): (Option<i32>, Option<i32>, bool) =
         sqlx::query_as("SELECT seat0_stars, seat1_stars, disputed FROM matches").fetch_one(&pool).await.unwrap();
-    assert_eq!((s0, s1, disputed), (Some(50), Some(35), false));
+    assert_eq!((s0, s1, disputed), (Some(49), Some(35), false));
     let stars: Vec<Option<i32>> = sqlx::query_scalar("SELECT stars FROM deck_results").fetch_all(&pool).await.unwrap();
     assert_eq!(stars, [Some(35), Some(35)]);
     assert_eq!(rows(&pool).await, [1, 2, 2]);

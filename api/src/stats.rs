@@ -22,15 +22,39 @@ pub struct KeyStats {
     pub wins: i64,
     pub win_rate: Option<f64>,
     pub win_score: Option<f64>,
+    pub stars_per_game: Option<f64>,
+    pub stars_games: i64,
 }
 
-pub async fn key_stats(db: &PgPool, cards: &[Uuid], version: Option<&str>) -> Result<KeyStats, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT count(*) AS games, count(*) FILTER (WHERE win) AS wins,
-             win_rate(count(*), count(*) FILTER (WHERE win)) AS win_rate,
-             win_score(count(*), count(*) FILTER (WHERE win)) AS win_score
-         FROM deck_results WHERE deck_key = array_sort($1::uuid[]) AND ($2::text IS NULL OR app_version = $2)",
-    )
+#[derive(Serialize, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyDetail {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub stats: KeyStats,
+    pub first_games: i64,
+    pub first_win_rate: Option<f64>,
+    pub second_games: i64,
+    pub second_win_rate: Option<f64>,
+}
+
+pub(crate) const RESULTS: &str = "deck_results r LEFT JOIN game_ends g ON g.game_uid = r.game_uid AND g.seat = r.seat";
+
+pub(crate) const TOTALS: &str = "count(*) AS games, count(*) FILTER (WHERE r.win) AS wins,
+    win_rate(count(*), count(*) FILTER (WHERE r.win)) AS win_rate,
+    win_score(count(*), count(*) FILTER (WHERE r.win)) AS win_score,
+    avg(g.stars_delta)::float8 AS stars_per_game, count(g.stars_delta) AS stars_games";
+
+const FIRST: &str = "count(*) FILTER (WHERE g.first) AS first_games,
+    win_rate(count(*) FILTER (WHERE g.first), count(*) FILTER (WHERE g.first AND r.win)) AS first_win_rate,
+    count(*) FILTER (WHERE NOT g.first) AS second_games,
+    win_rate(count(*) FILTER (WHERE NOT g.first), count(*) FILTER (WHERE NOT g.first AND r.win)) AS second_win_rate";
+
+pub async fn key_stats(db: &PgPool, cards: &[Uuid], version: Option<&str>) -> Result<KeyDetail, sqlx::Error> {
+    sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT {TOTALS}, {FIRST} FROM {RESULTS}
+         WHERE r.deck_key = array_sort($1::uuid[]) AND ($2::text IS NULL OR r.app_version = $2)"
+    )))
     .bind(cards)
     .bind(version)
     .fetch_one(db)
@@ -53,12 +77,20 @@ pub(crate) fn min_stars(v: Option<i32>) -> Result<Option<i32>, ApiError> {
     }
 }
 
+pub(crate) fn max_rank(v: Option<i32>) -> Result<Option<i32>, ApiError> {
+    match v {
+        None | Some(100 | 500 | 1000) => Ok(v),
+        Some(_) => Err(ApiError::new(StatusCode::BAD_REQUEST, "maxRank must be 100, 500 or 1000")),
+    }
+}
+
 #[derive(Deserialize, ToSchema, Clone, Copy, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum StatsSort {
     #[default]
     Winrate,
     Games,
+    Stars,
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -71,6 +103,9 @@ pub struct DeckStatsQuery {
     #[serde(rename = "minStars")]
     #[param(minimum = 0, example = 30)]
     pub min_stars: Option<i32>,
+    #[serde(rename = "maxRank")]
+    #[param(minimum = 100, maximum = 1000, example = 500)]
+    pub max_rank: Option<i32>,
 }
 
 #[derive(Deserialize, ToSchema, Clone, Copy, Default)]
@@ -90,6 +125,9 @@ pub struct CardStatsQuery {
     #[serde(rename = "minStars")]
     #[param(minimum = 0, example = 30)]
     pub min_stars: Option<i32>,
+    #[serde(rename = "maxRank")]
+    #[param(minimum = 100, maximum = 1000, example = 500)]
+    pub max_rank: Option<i32>,
 }
 
 #[derive(Serialize, ToSchema, FromRow)]
@@ -100,6 +138,8 @@ pub struct DeckKeyStats {
     pub wins: i64,
     pub win_rate: Option<f64>,
     pub win_score: Option<f64>,
+    pub stars_per_game: Option<f64>,
+    pub stars_games: i64,
 }
 
 #[derive(Serialize, ToSchema, FromRow)]
@@ -160,25 +200,29 @@ pub fn rank(cards: &mut [CardStats]) {
     responses((status = 200, body = Vec<DeckKeyStats>,
         description = "Ranked human matches, not disputed, no mirror. winRate is null at 0 games. \
             winScore is the lower bound of the 95 % Wilson score interval of winRate, null at 0 games. \
-            sort=winrate orders by winScore."),
+            starsPerGame: the mean star change of the seats with replay end data, null at 0; starsGames: their \
+            count. sort=winrate orders by winScore, sort=stars by starsPerGame, then games. maxRank (100, 500 or \
+            1000) keeps the seats with a known ladder placement of maxRank or better."),
         (status = 400, body = ErrorBody)))]
 pub async fn deck_stats(State(s): State<AppState>, Query(q): Query<DeckStatsQuery>) -> Result<Response, ApiError> {
     let version = version(&s, q.version.as_deref())?;
     let stars = min_stars(q.min_stars)?;
+    let top = max_rank(q.max_rank)?;
     let order = match q.sort.unwrap_or_default() {
         StatsSort::Winrate => "win_score DESC NULLS LAST, win_rate DESC NULLS LAST, games DESC, cards",
         StatsSort::Games => "games DESC, wins DESC, cards",
+        StatsSort::Stars => "stars_per_game DESC NULLS LAST, games DESC, cards",
     };
     let rows: Vec<DeckKeyStats> = sqlx::query_as(AssertSqlSafe(format!(
-        "SELECT deck_key AS cards, count(*) AS games, count(*) FILTER (WHERE win) AS wins,
-             win_rate(count(*), count(*) FILTER (WHERE win)) AS win_rate,
-             win_score(count(*), count(*) FILTER (WHERE win)) AS win_score
-         FROM deck_results WHERE ($1::text IS NULL OR app_version = $1) AND ($3::int IS NULL OR stars >= $3)
-         GROUP BY deck_key ORDER BY {order} LIMIT $2"
+        "SELECT r.deck_key AS cards, {TOTALS} FROM {RESULTS}
+         WHERE ($1::text IS NULL OR r.app_version = $1) AND ($3::int IS NULL OR r.stars >= $3)
+             AND ($4::int IS NULL OR r.rank <= $4)
+         GROUP BY r.deck_key ORDER BY {order} LIMIT $2"
     )))
     .bind(version)
     .bind(q.limit.unwrap_or(100).clamp(1, 1000))
     .bind(stars)
+    .bind(top)
     .fetch_all(&s.db)
     .await?;
     Ok(public(rows))
@@ -198,6 +242,7 @@ pub async fn deck_stats(State(s): State<AppState>, Query(q): Query<DeckStatsQuer
 pub async fn card_stats(State(s): State<AppState>, Query(q): Query<CardStatsQuery>) -> Result<Response, ApiError> {
     let version = version(&s, q.version.as_deref())?;
     let stars = min_stars(q.min_stars)?;
+    let top = max_rank(q.max_rank)?;
     let week = matches!(q.trend.unwrap_or_default(), Trend::Week);
     let previous = if week { None } else { version.as_deref().and_then(|v| s.catalog.previous(v)) };
     let mut rows: Vec<CardStats> = sqlx::query_as(
@@ -209,6 +254,7 @@ pub async fn card_stats(State(s): State<AppState>, Query(q): Query<CardStatsQuer
                  END AS p
              FROM deck_results
              WHERE ($1::text IS NULL OR app_version IN ($1, $2)) AND ($4::int IS NULL OR stars >= $4)
+                 AND ($5::int IS NULL OR rank <= $5)
          ),
          t AS (SELECT count(*) FILTER (WHERE cur) AS n, count(*) FILTER (WHERE p = 1) AS na,
              count(*) FILTER (WHERE p = 2) AS nb FROM r),
@@ -227,6 +273,7 @@ pub async fn card_stats(State(s): State<AppState>, Query(q): Query<CardStatsQuer
     .bind(previous)
     .bind(week)
     .bind(stars)
+    .bind(top)
     .fetch_all(&s.db)
     .await?;
     rank(&mut rows);
@@ -241,6 +288,9 @@ pub struct VersionQuery {
     #[serde(rename = "minStars")]
     #[param(minimum = 0, example = 30)]
     pub min_stars: Option<i32>,
+    #[serde(rename = "maxRank")]
+    #[param(minimum = 100, maximum = 1000, example = 500)]
+    pub max_rank: Option<i32>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -266,10 +316,12 @@ pub struct DayMatches {
 pub async fn overview(State(s): State<AppState>, Query(q): Query<VersionQuery>) -> Result<Response, ApiError> {
     let version = version(&s, q.version.as_deref())?;
     let stars = min_stars(q.min_stars)?;
+    let top = max_rank(q.max_rank)?;
     let (matches, players, decks): (i64, i64, i64) = sqlx::query_as(
         "WITH r AS (
              SELECT game_uid, deck_key FROM deck_results
              WHERE ($1::text IS NULL OR app_version = $1) AND ($2::int IS NULL OR stars >= $2)
+                 AND ($3::int IS NULL OR rank <= $3)
          )
          SELECT (SELECT count(DISTINCT game_uid) FROM r),
              (SELECT count(DISTINCT user_id) FROM uploads WHERE game_uid IN (SELECT game_uid FROM r)),
@@ -277,6 +329,7 @@ pub async fn overview(State(s): State<AppState>, Query(q): Query<VersionQuery>) 
     )
     .bind(&version)
     .bind(stars)
+    .bind(top)
     .fetch_one(&s.db)
     .await?;
     let days: Vec<DayMatches> = sqlx::query_as(
@@ -285,13 +338,14 @@ pub async fn overview(State(s): State<AppState>, Query(q): Query<VersionQuery>) 
          m AS (
              SELECT (end_utc AT TIME ZONE 'UTC')::date AS day, count(DISTINCT game_uid) AS n FROM deck_results, t
              WHERE ($1::text IS NULL OR app_version = $1) AND ($2::int IS NULL OR stars >= $2)
-                 AND (end_utc AT TIME ZONE 'UTC')::date >= today - 29
+                 AND ($3::int IS NULL OR rank <= $3) AND (end_utc AT TIME ZONE 'UTC')::date >= today - 29
              GROUP BY 1
          )
          SELECT d.day, coalesce(m.n, 0) AS matches FROM d LEFT JOIN m USING (day) ORDER BY d.day",
     )
     .bind(&version)
     .bind(stars)
+    .bind(top)
     .fetch_all(&s.db)
     .await?;
     Ok(public(Overview { matches, players, decks, days }))
@@ -315,6 +369,7 @@ pub struct Duo {
 pub async fn duos(State(s): State<AppState>, Query(q): Query<VersionQuery>) -> Result<Response, ApiError> {
     let version = version(&s, q.version.as_deref())?;
     let stars = min_stars(q.min_stars)?;
+    let top = max_rank(q.max_rank)?;
     let rows: Vec<Duo> = sqlx::query_as(
         "SELECT ARRAY[a.card, b.card] AS cards, count(*) AS games, count(*) FILTER (WHERE r.win) AS wins,
              win_rate(count(*), count(*) FILTER (WHERE r.win)) AS win_rate,
@@ -322,12 +377,14 @@ pub async fn duos(State(s): State<AppState>, Query(q): Query<VersionQuery>) -> R
          FROM deck_results r
          CROSS JOIN LATERAL unnest(r.deck_key) AS a (card)
          CROSS JOIN LATERAL unnest(r.deck_key) AS b (card)
-         WHERE ($1::text IS NULL OR r.app_version = $1) AND ($2::int IS NULL OR r.stars >= $2) AND a.card < b.card
+         WHERE ($1::text IS NULL OR r.app_version = $1) AND ($2::int IS NULL OR r.stars >= $2)
+             AND ($3::int IS NULL OR r.rank <= $3) AND a.card < b.card
          GROUP BY a.card, b.card
          ORDER BY win_score DESC, win_rate DESC, games DESC, a.card, b.card LIMIT 24",
     )
     .bind(&version)
     .bind(stars)
+    .bind(top)
     .fetch_all(&s.db)
     .await?;
     Ok(public(rows))
@@ -343,6 +400,9 @@ pub struct CountersQuery {
     #[serde(rename = "minStars")]
     #[param(minimum = 0, example = 30)]
     pub min_stars: Option<i32>,
+    #[serde(rename = "maxRank")]
+    #[param(minimum = 100, maximum = 1000, example = 500)]
+    pub max_rank: Option<i32>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -383,13 +443,16 @@ pub async fn counters(State(s): State<AppState>, Query(q): Query<CountersQuery>)
     let version = version(&s, q.version.as_deref())?;
     let against = against(q.against.as_deref())?;
     let stars = min_stars(q.min_stars)?;
+    let top = max_rank(q.max_rank)?;
     let games: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM deck_results
-         WHERE ($1::text IS NULL OR app_version = $1) AND ($3::int IS NULL OR stars >= $3) AND deck_key @> $2",
+         WHERE ($1::text IS NULL OR app_version = $1) AND ($3::int IS NULL OR stars >= $3)
+             AND ($4::int IS NULL OR rank <= $4) AND deck_key @> $2",
     )
     .bind(&version)
     .bind(&against)
     .bind(stars)
+    .bind(top)
     .fetch_one(&s.db)
     .await?;
     let cards: Vec<Counter> = sqlx::query_as(
@@ -400,13 +463,14 @@ pub async fn counters(State(s): State<AppState>, Query(q): Query<CountersQuery>)
          JOIN deck_results o ON o.game_uid = r.game_uid AND o.deck_key <> r.deck_key
          CROSS JOIN LATERAL unnest(o.deck_key) AS c (card)
          WHERE ($1::text IS NULL OR r.app_version = $1) AND ($3::int IS NULL OR r.stars >= $3)
-             AND r.deck_key @> $2 AND NOT c.card = ANY($2)
+             AND ($4::int IS NULL OR r.rank <= $4) AND r.deck_key @> $2 AND NOT c.card = ANY($2)
          GROUP BY c.card
          ORDER BY win_score DESC, win_rate DESC, games DESC, c.card LIMIT 24",
     )
     .bind(&version)
     .bind(&against)
     .bind(stars)
+    .bind(top)
     .fetch_all(&s.db)
     .await?;
     Ok(public(Counters { games, cards }))
@@ -498,7 +562,8 @@ fn pace_lists(rows: Vec<PaceRow>) -> (Vec<CardPace>, Vec<CardPace>) {
 
 const PACE_MATCHES: &str = "SELECT DISTINCT r.game_uid, r.app_version, m.turn_count FROM deck_results r
     JOIN matches m ON m.game_uid = r.game_uid
-    WHERE ($1::text IS NULL OR r.app_version = $1) AND ($2::int IS NULL OR r.stars >= $2)";
+    WHERE ($1::text IS NULL OR r.app_version = $1) AND ($2::int IS NULL OR r.stars >= $2)
+        AND ($3::int IS NULL OR r.rank <= $3)";
 
 #[utoipa::path(get, path = "/api/stats/pace", tag = "stats", params(VersionQuery),
     responses((status = 200, body = PaceStats,
@@ -513,11 +578,13 @@ const PACE_MATCHES: &str = "SELECT DISTINCT r.game_uid, r.app_version, m.turn_co
 pub async fn pace(State(s): State<AppState>, Query(q): Query<VersionQuery>) -> Result<Response, ApiError> {
     let version = version(&s, q.version.as_deref())?;
     let stars = min_stars(q.min_stars)?;
+    let top = max_rank(q.max_rank)?;
     let turns: Vec<TurnBucket> = sqlx::query_as(AssertSqlSafe(format!(
         "SELECT turn_count AS turns, count(*) AS matches FROM ({PACE_MATCHES}) g GROUP BY turn_count ORDER BY turn_count"
     )))
     .bind(&version)
     .bind(stars)
+    .bind(top)
     .fetch_all(&s.db)
     .await?;
     let median: Option<i32> = match &version {
@@ -527,6 +594,7 @@ pub async fn pace(State(s): State<AppState>, Query(q): Query<VersionQuery>) -> R
             )))
             .bind(&version)
             .bind(stars)
+            .bind(top)
             .fetch_one(&s.db)
             .await?
         }
@@ -543,10 +611,12 @@ pub async fn pace(State(s): State<AppState>, Query(q): Query<VersionQuery>) -> R
              count(*) FILTER (WHERE NOT p.short AND r.win) AS long_wins
          FROM deck_results r JOIN p ON p.game_uid = r.game_uid
          CROSS JOIN LATERAL unnest(r.deck_key) AS c (card)
+         WHERE ($3::int IS NULL OR r.rank <= $3)
          GROUP BY c.card"
     )))
     .bind(&version)
     .bind(stars)
+    .bind(top)
     .fetch_all(&s.db)
     .await?;
     let (mut short, mut long) = pace_lists(rows);
@@ -556,12 +626,14 @@ pub async fn pace(State(s): State<AppState>, Query(q): Query<VersionQuery>) -> R
              count(*) FILTER (WHERE r.win) AS wins
          FROM deck_results r JOIN matches m ON m.game_uid = r.game_uid
          CROSS JOIN LATERAL unnest(r.deck_key) AS c (card)
-         WHERE ($1::text IS NULL OR r.app_version = $1) AND ($3::int IS NULL OR r.stars >= $3) AND c.card = ANY($2)
+         WHERE ($1::text IS NULL OR r.app_version = $1) AND ($3::int IS NULL OR r.stars >= $3)
+             AND ($4::int IS NULL OR r.rank <= $4) AND c.card = ANY($2)
          GROUP BY 1, 2 ORDER BY 2",
     )
     .bind(&version)
     .bind(&listed)
     .bind(stars)
+    .bind(top)
     .fetch_all(&s.db)
     .await?;
     for card in short.iter_mut().chain(long.iter_mut()) {

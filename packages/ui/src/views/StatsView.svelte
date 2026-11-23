@@ -6,7 +6,7 @@
 	import TitleRow from '#ui/components/TitleRow.svelte';
 	import VersionSelect from '#ui/components/VersionSelect.svelte';
 	import type { Filter } from '#ui/filter.js';
-	import { STAR_BRACKETS, starLabel } from '#ui/stars.js';
+	import { RANK_TOPS, STAR_BRACKETS, starLabel } from '#ui/stars.js';
 	import { buttonVariants } from '#ui/components/ui/button/index.js';
 	import { m } from '$paraglide/messages.js';
 	import Counters from './stats/Counters.svelte';
@@ -17,6 +17,7 @@
 	import Pace from './stats/Pace.svelte';
 	import Strength from './stats/Strength.svelte';
 	import Tiers from './stats/Tiers.svelte';
+	import Tox from './stats/Tox.svelte';
 	import type { statsData } from './data.js';
 
 	let {
@@ -29,6 +30,7 @@
 		['meta', m.stats_tab_meta],
 		['counters', m.stats_tab_counters],
 		['duos', m.stats_tab_duos],
+		['tox', m.stats_tab_tox],
 		['length', m.stats_tab_length],
 		['trends', m.stats_tab_trends]
 	] as const;
@@ -42,6 +44,15 @@
 				value: String(b),
 				label: starLabel(b, (page.data as PageData).names?.ranks)
 			}))
+		]
+	});
+	const tops: Filter = $derived({
+		id: 'maxRank',
+		label: m.rank_filter(),
+		default: 'all',
+		options: [
+			{ value: 'all', label: m.rank_all() },
+			...RANK_TOPS.map((top) => ({ value: String(top), label: m.rank_top({ top }) }))
 		]
 	});
 	const label = $derived(tabs.find(([key]) => key === data.tab)?.[1]() ?? '');
@@ -77,6 +88,7 @@
 			<div role="group" aria-label={m.filters()} class="flex flex-wrap items-center gap-2">
 				<VersionSelect versions={data.versions} />
 				<FilterMenu filter={stars} selected={data.minStars?.toString() ?? null} />
+				<FilterMenu filter={tops} selected={data.maxRank?.toString() ?? null} />
 			</div>
 		{/if}
 	</div>
@@ -91,6 +103,8 @@
 	<Counters data={data.counters} against={data.against} cards={data.cards} {catalog} />
 {:else if data.tab === 'duos'}
 	<Duos data={data.duos} stats={data.stats} {catalog} />
+{:else if data.tab === 'tox' && data.tox}
+	<Tox data={data.tox} />
 {:else if data.tab === 'length' && data.pace}
 	<Pace data={data.pace} {catalog} />
 {:else if data.tab === 'trends' && data.history}

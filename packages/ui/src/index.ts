@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import createClient from 'openapi-fetch';
 import { m } from '$paraglide/messages.js';
-import { getLocale } from '$paraglide/runtime.js';
+import { getLocale, locales } from '$paraglide/runtime.js';
 import type { components, paths } from './api.js';
 
 export type Schemas = components['schemas'];
@@ -25,6 +25,19 @@ export const percent = (value: number | null | undefined) =>
 		: new Intl.NumberFormat(getLocale(), { style: 'percent', maximumFractionDigits: 1 }).format(
 				value
 			);
+
+const SIGNED = Object.fromEntries(
+	locales.map((locale) => [
+		locale,
+		new Intl.NumberFormat(locale, {
+			minimumFractionDigits: 1,
+			maximumFractionDigits: 1,
+			signDisplay: 'exceptZero'
+		})
+	])
+);
+
+export const signed = (value: number) => SIGNED[getLocale()].format(value);
 
 export const entryName = (entry: { id: string; name?: string | null }) => entry.name ?? entry.id;
 

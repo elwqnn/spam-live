@@ -135,6 +135,54 @@ async fn both_seats_of_one_match(pool: PgPool) {
     assert_eq!(history(&app, &b).await[0]["result"], "win");
 }
 
+fn loading(mut e: Value, me: [i32; 2], opponent: [i32; 2]) -> Value {
+    e["Loading"]["me"] = json!({ "username": "FakeMe", "stars": me[0], "rank": me[1] });
+    e["Loading"]["opponent"] = json!({ "username": "FakeOpponent", "stars": opponent[0], "rank": opponent[1] });
+    e
+}
+
+async fn seat_values(pool: &PgPool, uid: &str) -> [Option<i32>; 4] {
+    let row: (Option<i32>, Option<i32>, Option<i32>, Option<i32>) =
+        sqlx::query_as("SELECT seat0_stars, seat1_stars, seat0_rank, seat1_rank FROM matches WHERE game_uid = $1")
+            .bind(uid)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    [row.0, row.1, row.2, row.3]
+}
+
+#[sqlx::test]
+async fn stars_and_rank_of_both_seats(pool: PgPool) {
+    let app = app(pool.clone());
+    let (_, a) = user(&pool, "76561190000000001").await;
+    let (_, b) = user(&pool, "76561190000000002").await;
+    let first = loading(entry(1, 1, ACCOUNT_A, ACCOUNT_B, Some(ACCOUNT_A)), [30, 120], [31, 0]);
+    upload(&app, &a, &[first], &[]).await;
+    assert_eq!(seat_values(&pool, "match-1").await, [Some(31), Some(30), None, Some(120)]);
+    let second = loading(entry(1, 0, ACCOUNT_B, ACCOUNT_A, Some(ACCOUNT_A)), [32, 110], [29, 999]);
+    upload(&app, &b, &[second], &[]).await;
+    assert_eq!(seat_values(&pool, "match-1").await, [Some(32), Some(30), Some(110), Some(120)]);
+
+    let own = loading(entry(3, 0, ACCOUNT_A, ACCOUNT_B, Some(ACCOUNT_A)), [95, 300], [-2, 0]);
+    upload(&app, &a, &[own], &[]).await;
+    assert_eq!(seat_values(&pool, "match-3").await, [Some(95), None, Some(300), None]);
+    let other = loading(entry(3, 1, ACCOUNT_B, ACCOUNT_A, Some(ACCOUNT_A)), [42, 0], [1, 5]);
+    upload(&app, &b, &[other], &[]).await;
+    assert_eq!(seat_values(&pool, "match-3").await, [Some(95), Some(42), Some(300), None]);
+
+    let third = loading(entry(2, 0, ACCOUNT_A, ACCOUNT_B, Some(ACCOUNT_A)), [30, -5], [31, 0]);
+    upload(&app, &a, &[third], &[]).await;
+    let disputed = loading(entry(2, 1, ACCOUNT_B, ACCOUNT_A, Some(ACCOUNT_B)), [31, 50], [30, 60]);
+    upload(&app, &b, &[disputed], &[]).await;
+    assert_eq!(seat_values(&pool, "match-2").await, [Some(30), Some(31), None, None]);
+    let ranks: Vec<(i16, Option<i32>)> =
+        sqlx::query_as("SELECT seat, rank FROM deck_results WHERE game_uid = 'match-1' ORDER BY seat")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(ranks, [(0, Some(110)), (1, Some(120))]);
+}
+
 async fn disputed_after(pool: PgPool, second: Value) -> bool {
     let app = app(pool.clone());
     let (_, a) = user(&pool, "76561190000000001").await;
@@ -526,48 +574,6 @@ fn contains(data: &[u8], s: &str) -> bool {
     [s.as_bytes().to_vec(), utf16(s)].iter().any(|n| data.windows(n.len()).any(|w| w == n))
 }
 
-fn gunzip(gz: &[u8]) -> Vec<u8> {
-    use std::io::Read;
-    let mut out = Vec::new();
-    flate2::read::GzDecoder::new(gz).read_to_end(&mut out).unwrap();
-    out
-}
-
-fn take<'a>(rest: &mut &'a [u8], n: usize) -> &'a [u8] {
-    let (head, tail) = rest.split_at(n);
-    *rest = tail;
-    head
-}
-
-fn u32_le(rest: &mut &[u8]) -> u32 {
-    u32::from_le_bytes(take(rest, 4).try_into().unwrap())
-}
-
-fn parse_srpl(raw: &[u8]) -> (Value, Vec<(u32, Vec<u8>)>) {
-    let mut rest = raw.strip_prefix(b"SRPL").expect("magic");
-    assert!(u32_le(&mut rest) == 2, "version");
-    let (mut len, mut shift) = (0, 0);
-    loop {
-        let b = take(&mut rest, 1)[0];
-        len |= usize::from(b & 0x7f) << shift;
-        shift += 7;
-        if b & 0x80 == 0 {
-            break;
-        }
-    }
-    let header = serde_json::from_slice(take(&mut rest, len)).expect("header");
-    let count = u32_le(&mut rest);
-    let messages = (0..count)
-        .map(|_| {
-            let time = u32_le(&mut rest);
-            let len = u32_le(&mut rest) as usize;
-            (time, take(&mut rest, len).to_vec())
-        })
-        .collect();
-    assert!(rest.is_empty(), "bytes after the last message");
-    (header, messages)
-}
-
 fn personal_entry(n: u64) -> Value {
     let mut e = entry(n, 0, ACCOUNT_A, OPP, Some(ACCOUNT_A));
     e["Loading"]["ally"] = json!({ "username": ALLY, "stars": 3 });
@@ -761,6 +767,15 @@ async fn real_sample_folder(pool: PgPool) {
     assert_eq!(ranked.len(), 7);
     let n = |r: &str| ranked.iter().filter(|m| m["result"] == r).count();
     assert_eq!((n("win"), n("loss"), n("draw")), (4, 3, 0));
+
+    let known: (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE seat0_stars IS NOT NULL AND seat1_stars IS NOT NULL),
+             count(*) FILTER (WHERE seat0_rank IS NOT NULL AND seat1_rank IS NOT NULL) FROM matches",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(known, (10, 10));
 
     let stats = send(&app, get("/api/stats/decks?version=1.28.1", "")).await.body;
     let keys = stats.as_array().unwrap();

@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { paraglide } from './paraglide.ts';
 
 export default defineConfig({
 	plugins: [
@@ -16,12 +17,7 @@ export default defineConfig({
 			adapter: adapter()
 		}),
 
-		paraglideVitePlugin({
-			project: '../packages/ui/project.inlang',
-			outdir: './src/lib/paraglide',
-			emitTsDeclarations: true,
-			strategy: ['url', 'baseLocale']
-		})
+		paraglideVitePlugin(paraglide)
 	],
 	resolve: {
 		alias: {

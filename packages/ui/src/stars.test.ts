@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { minStars, starLabel } from './stars';
+import { maxRank, minStars, starLabel, starsPerGame } from './stars';
 
 describe('minStars', () => {
 	it('reads a bracket', () => {
@@ -12,6 +12,29 @@ describe('minStars', () => {
 		for (const param of [null, '', 'all', 'abc', '-15', '20', '15.5', '015', ' 15']) {
 			expect(minStars(param)).toBeUndefined();
 		}
+	});
+});
+
+describe('maxRank', () => {
+	it('reads a top', () => {
+		expect(maxRank('100')).toBe(100);
+		expect(maxRank('500')).toBe(500);
+		expect(maxRank('1000')).toBe(1000);
+	});
+
+	it('gives no filter for another value', () => {
+		for (const param of [null, '', 'all', '50', '0100', '200', '1e3']) {
+			expect(maxRank(param)).toBeUndefined();
+		}
+	});
+});
+
+describe('starsPerGame', () => {
+	it('shows the sign and 2 decimals', () => {
+		expect(starsPerGame(0.5)).toBe('+0.50');
+		expect(starsPerGame(-1)).toBe('-1.00');
+		expect(starsPerGame(0)).toBe('0.00');
+		expect(starsPerGame(null)).toBe('—');
 	});
 });
 

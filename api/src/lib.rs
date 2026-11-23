@@ -161,6 +161,7 @@ pub fn public<T: Serialize>(body: T) -> Response {
         card_matchups::card_matchups,
         card_matchups::deck_matchups,
         replay_stats::card_replay,
+        replay_stats::tox_stats,
         admin::reports,
         admin::resolve,
         admin::ban,

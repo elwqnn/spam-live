@@ -24,6 +24,7 @@
 	import { text } from '#ui/deck.js';
 	import { pageUrl } from '#ui/modal.js';
 	import { comments as counts } from '#ui/live.js';
+	import { starsPerGame } from '#ui/stars.js';
 	import { hydrated } from '#ui/ready.svelte.js';
 	import { submit, type Writes } from '#ui/writes.js';
 	import { m } from '$paraglide/messages.js';
@@ -70,6 +71,18 @@
 
 {#snippet heading(title: string)}
 	<h2 class="font-heading text-2xl font-normal tracking-tight">{title}</h2>
+{/snippet}
+
+{#snippet detail(label: string, value: string, games: number, rate?: number | null)}
+	<div class="grid content-start gap-0.5">
+		<dt class="eyebrow text-[10px] text-muted-foreground">{label}</dt>
+		<dd class="grid tabular-nums">
+			<span class="text-lg" style:color={rate === undefined ? undefined : winRateColor(rate)}
+				>{value}</span
+			>
+			<span class="text-xs text-muted-foreground">{m.games_count({ count: games })}</span>
+		</dd>
+	</div>
 {/snippet}
 
 <TitleRow
@@ -185,6 +198,19 @@
 							<dt class="eyebrow text-[10px] text-muted-foreground">{m.wins()}</dt>
 							<dd class="text-2xl tabular-nums">{s.wins}</dd>
 						</div>
+						{@render detail(m.stars_per_game(), starsPerGame(s.starsPerGame), s.starsGames)}
+						{@render detail(
+							m.first_win_rate(),
+							percent(s.firstWinRate),
+							s.firstGames,
+							s.firstWinRate
+						)}
+						{@render detail(
+							m.second_win_rate(),
+							percent(s.secondWinRate),
+							s.secondGames,
+							s.secondWinRate
+						)}
 					</dl>
 				</div>
 			{/each}

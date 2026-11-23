@@ -25,6 +25,7 @@ struct M {
     turns: i32,
     end: Option<String>,
     stars: [Option<i32>; 2],
+    rank: [Option<i32>; 2],
 }
 
 fn m(seat0: &[Uuid], seat1: &[Uuid], winner: Option<i16>) -> M {
@@ -40,6 +41,7 @@ fn m(seat0: &[Uuid], seat1: &[Uuid], winner: Option<i16>) -> M {
         turns: 10,
         end: None,
         stars: [None, None],
+        rank: [None, None],
     }
 }
 
@@ -48,8 +50,9 @@ async fn add(pool: &PgPool, n: &mut u64, m: M, times: usize) {
         *n += 1;
         sqlx::query(
             "INSERT INTO matches (game_uid, app_version, game_mode, is_ai, start_utc, end_utc, duration_ms,
-                 turn_count, seat0_cards, seat1_cards, winner_seat, is_draw, disputed, seat0_stars, seat1_stars)
-             SELECT $1, $2, $3, $4, e - interval '10 minutes', e, 600000, $11, $5, $6, $7, $8, $9, $13, $14
+                 turn_count, seat0_cards, seat1_cards, winner_seat, is_draw, disputed, seat0_stars, seat1_stars,
+                 seat0_rank, seat1_rank)
+             SELECT $1, $2, $3, $4, e - interval '10 minutes', e, 600000, $11, $5, $6, $7, $8, $9, $13, $14, $15, $16
              FROM (SELECT coalesce($12::timestamptz, now() - make_interval(days => $10)) AS e) t",
         )
         .bind(format!("match-{n}"))
@@ -66,6 +69,8 @@ async fn add(pool: &PgPool, n: &mut u64, m: M, times: usize) {
         .bind(&m.end)
         .bind(m.stars[0])
         .bind(m.stars[1])
+        .bind(m.rank[0])
+        .bind(m.rank[1])
         .execute(pool)
         .await
         .unwrap();
@@ -120,7 +125,18 @@ fn rounded(v: Value) -> Value {
 }
 
 fn row(cards: &[Uuid], games: i64, wins: i64, win_rate: Option<f64>) -> Value {
-    json!({ "cards": cards, "games": games, "wins": wins, "winRate": win_rate, "winScore": wilson(games, wins) })
+    json!({
+        "cards": cards, "games": games, "wins": wins, "winRate": win_rate, "winScore": wilson(games, wins),
+        "starsPerGame": null, "starsGames": 0
+    })
+}
+
+fn key_stats(games: i64, wins: i64, win_rate: Option<f64>) -> Value {
+    json!({
+        "games": games, "wins": wins, "winRate": win_rate, "winScore": wilson(games, wins),
+        "starsPerGame": null, "starsGames": 0, "firstGames": 0, "firstWinRate": null, "secondGames": 0,
+        "secondWinRate": null
+    })
 }
 
 fn card(id: Uuid, games: i64, wins: i64, win_rate: Option<f64>, total: f64, tier: Option<&str>) -> Value {
@@ -274,12 +290,12 @@ async fn deck_detail_stats_and_winrate_sort(pool: PgPool) {
         rounded(detail["stats"].clone()),
         rounded(json!({
             "version": "1.29",
-            "current": { "games": 20, "wins": 12, "winRate": 0.6, "winScore": wilson(20, 12) },
-            "all": { "games": 22, "wins": 12, "winRate": 12.0 / 22.0, "winScore": wilson(22, 12) }
+            "current": key_stats(20, 12, Some(0.6)),
+            "all": key_stats(22, 12, Some(12.0 / 22.0))
         }))
     );
     let none = send(&app, get(&format!("/api/decks/{}", ids[3]), &a)).await.body;
-    assert_eq!(none["stats"]["all"], json!({ "games": 0, "wins": 0, "winRate": null, "winScore": null }));
+    assert_eq!(none["stats"]["all"], key_stats(0, 0, None));
 
     sqlx::query("UPDATE decks SET status = 'public', published_at = now()").execute(&pool).await.unwrap();
     send(&app, req("PUT", &format!("/api/decks/{}/vote", ids[2]), &b, Some(json!({ "value": 1 })))).await;
@@ -964,4 +980,72 @@ async fn min_stars_card_trend(pool: PgPool) {
     assert_eq!(changes(&filtered, b[0]), pts(-1.0, 0.0));
     assert_eq!(play(&filtered, a[0]), json!(4.0 / 10.0));
     assert_eq!(games_of(&filtered, "card", json!(c[0])), (1, 0));
+}
+
+#[sqlx::test]
+async fn max_rank_filter(pool: PgPool) {
+    let (a, b) = (ids(SEAT0_CARDS), ids(SEAT1_CARDS));
+    let n = &mut 0;
+    add(&pool, n, M { rank: [Some(80), Some(400)], ..m(&a, &b, Some(0)) }, 3).await;
+    add(&pool, n, M { rank: [Some(900), None], ..m(&a, &b, Some(1)) }, 2).await;
+    add(&pool, n, M { rank: [None, Some(1000)], ..m(&a, &b, Some(1)) }, 1).await;
+    let app = app(pool.clone());
+    let (_, cookie) = user(&pool, "76561190000000001").await;
+    let body = json!({ "name": "D", "cards": SEAT0_CARDS, "talents": [0, 0, 0, 0] });
+    let deck = send(&app, req("POST", "/api/decks", &cookie, Some(body))).await.body["id"].as_i64().unwrap();
+    send(&app, req("POST", &format!("/api/decks/{deck}/publish"), &cookie, None)).await;
+    let body = async |path: &str, top: &str| {
+        let sep = if path.contains('?') { '&' } else { '?' };
+        let uri = if top.is_empty() { path.to_string() } else { format!("{path}{sep}maxRank={top}") };
+        let res = send(&app, get(&uri, "")).await;
+        assert_eq!(res.status, StatusCode::OK, "{uri}");
+        res.body
+    };
+
+    for (top, a_games, b_games) in [("", (6, 3), (6, 3)), ("1000", (5, 3), (4, 1)), ("500", (3, 3), (3, 0))] {
+        let decks = body("/api/stats/decks", top).await;
+        assert_eq!(games_of(&decks, "cards", key(&a)), a_games, "{top}");
+        assert_eq!(games_of(&decks, "cards", key(&b)), b_games, "{top}");
+        let cards = body("/api/stats/cards", top).await;
+        assert_eq!(games_of(&cards, "card", json!(a[0])), a_games, "{top}");
+    }
+    let decks = body("/api/stats/decks", "100").await;
+    assert_eq!(decks.as_array().unwrap().len(), 1);
+    assert_eq!(games_of(&decks, "cards", key(&a)), (3, 3));
+
+    let overview = body("/api/stats/overview", "500").await;
+    assert_eq!((&overview["matches"], &overview["decks"]), (&json!(3), &json!(2)));
+    assert_eq!(body("/api/stats/overview", "100").await["decks"], 1);
+    let duos = body("/api/stats/duos", "1000").await;
+    assert_eq!(games_of(&duos, "cards", json!(sorted_pair(b[0], b[1]))), (4, 1));
+    let against = format!("/api/stats/counters?against={}", a[0]);
+    let counters = body(&against, "500").await;
+    assert_eq!(counters["games"], 3);
+    assert_eq!(games_of(&counters["cards"], "card", json!(b[0])), (3, 0));
+    assert_eq!(body("/api/stats/pace", "500").await["turns"], json!([{ "turns": 10, "matches": 3 }]));
+    for path in [format!("/api/stats/cards/{}/matchups", a[0]), format!("/api/decks/{deck}/matchups")] {
+        assert_eq!(games_of(&body(&path, "1000").await["strong"], "card", json!(b[0])), (5, 3));
+    }
+    assert_eq!(body(&format!("/api/stats/cards/{}/replay", a[0]), "500").await["games"], 0);
+    assert_eq!(body("/api/stats/tox", "500").await, json!({ "games": 0, "tox": [] }));
+
+    for path in [
+        "/api/stats/decks".to_string(),
+        "/api/stats/cards".into(),
+        "/api/stats/overview".into(),
+        "/api/stats/duos".into(),
+        against.clone(),
+        "/api/stats/pace".into(),
+        "/api/stats/tox".into(),
+        format!("/api/stats/cards/{}/matchups", a[0]),
+        format!("/api/stats/cards/{}/replay", a[0]),
+        format!("/api/decks/{deck}/matchups"),
+    ] {
+        let sep = if path.contains('?') { '&' } else { '?' };
+        for top in ["50", "0", "200"] {
+            let res = send(&app, get(&format!("{path}{sep}maxRank={top}"), "")).await;
+            assert_eq!(res.status, StatusCode::BAD_REQUEST, "{path} {top}");
+            assert_eq!(res.body, json!({ "error": "maxRank must be 100, 500 or 1000" }), "{path}");
+        }
+    }
 }
