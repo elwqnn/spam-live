@@ -27,6 +27,13 @@ const status = (patch: Partial<Status>): Status => ({
 	manual: false,
 	autostart: false,
 	health: 'ok',
+	overlay: {
+		enabled: true,
+		obs: false,
+		blocks: { deck: true, session: true, recap: true, shop: false, draft: false }
+	},
+	obsError: null,
+	overlayError: null,
 	...patch
 });
 

@@ -11,6 +11,19 @@
 		"core:window:allow-is-maximized",
 		"core:window:allow-minimize",
 		"core:window:allow-toggle-maximize",
-		"core:window:allow-close"
+		"core:window:allow-close",
+		"allow-get-status",
+		"allow-pair",
+		"allow-cancel-pair",
+		"allow-unlink",
+		"allow-set-folder",
+		"allow-set-autostart",
+		"allow-open",
+		"allow-tray-labels",
+		"allow-api",
+		"allow-browse",
+		"allow-restart",
+		"allow-set-overlay",
+		"allow-set-lang"
 	]
 }

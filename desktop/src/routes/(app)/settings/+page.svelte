@@ -10,9 +10,11 @@
 	import MeView from '@spam-live/ui/views/MeView.svelte';
 	import { Badge } from '@spam-live/ui/components/ui/badge/index.js';
 	import { Button } from '@spam-live/ui/components/ui/button/index.js';
+	import { Checkbox } from '@spam-live/ui/components/ui/checkbox/index.js';
 	import { Input } from '@spam-live/ui/components/ui/input/index.js';
 	import { siteUrl, type Status } from '#lib/app.js';
 	import { href, writes } from '#lib/host.js';
+	import { HOTKEY, OBS_PORT, OBS_URL, type Block, type Options } from '#lib/overlay.js';
 	import { uploader } from '#lib/uploader.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, locales, setLocale, type Locale } from '#lib/paraglide/runtime.js';
@@ -41,12 +43,20 @@
 		expired: m.desktop_notice_expired,
 		revoked: m.desktop_notice_revoked
 	};
+	const BLOCKS: [Block, () => string][] = [
+		['deck', m.overlay_block_deck],
+		['session', m.overlay_block_session],
+		['recap', m.overlay_block_recap],
+		['shop', m.overlay_block_shop],
+		['draft', m.overlay_block_draft]
+	];
 	const title = 'font-heading text-2xl font-normal tracking-tight';
 	const link = 'eyebrow text-muted-foreground transition-colors hover:text-foreground';
 
 	const status = $derived(uploader.status);
 	let path = $state('');
 	let error = $state<string | null>(null);
+	let copied = $state(false);
 
 	onMount(async () => {
 		if (!page.url.searchParams.has('link')) return;
@@ -67,6 +77,20 @@
 	}
 
 	const open = (link: Link) => run('open', { link });
+
+	function overlay(patch: Partial<Options>) {
+		if (status) run('set_overlay', { options: { ...status.overlay, ...patch } });
+	}
+
+	function copy() {
+		navigator.clipboard.writeText(OBS_URL).then(
+			() => {
+				copied = true;
+				setTimeout(() => (copied = false), 2000);
+			},
+			() => undefined
+		);
+	}
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
@@ -279,6 +303,71 @@
 					</div>
 				</section>
 			</div>
+
+			{#if status}
+				<section class="grid content-start gap-4 row xl:col-span-2" aria-labelledby="overlay">
+					<h2 id="overlay" class={title}>{m.overlay_title()}</h2>
+					<div class="grid gap-8 xl:grid-cols-2">
+						<div class="grid content-start gap-3">
+							<div class="flex items-center gap-3">
+								<span id="overlay-on" class="flex-1 text-sm">{m.overlay_enable()}</span>
+								<Switch
+									checked={status.overlay.enabled}
+									aria-labelledby="overlay-on"
+									onCheckedChange={(enabled) => overlay({ enabled })}
+								/>
+							</div>
+							<p class="text-sm text-muted-foreground">{m.overlay_text({ key: HOTKEY })}</p>
+							<p class="text-sm text-muted-foreground">{m.overlay_fullscreen()}</p>
+							{#if status.overlayError}
+								<p role="alert" class="text-sm wrap-anywhere text-destructive">
+									{m.overlay_error({ error: status.overlayError })}
+								</p>
+							{/if}
+						</div>
+						<div class="grid content-start gap-3">
+							<div class="flex items-center gap-3">
+								<span id="overlay-obs" class="flex-1 text-sm">{m.overlay_obs()}</span>
+								<Switch
+									checked={status.overlay.obs}
+									aria-labelledby="overlay-obs"
+									onCheckedChange={(obs) => overlay({ obs })}
+								/>
+							</div>
+							<p class="text-sm text-muted-foreground">{m.overlay_obs_text()}</p>
+							{#if status.obsError}
+								<p role="alert" class="text-sm wrap-anywhere text-destructive">
+									{m.overlay_obs_error({ port: OBS_PORT, error: status.obsError })}
+								</p>
+							{:else if status.overlay.obs}
+								<div class="flex gap-2">
+									<code
+										class="flex-1 rounded-sm border px-2.5 py-2 font-mono text-xs break-all select-all"
+										>{OBS_URL}</code
+									>
+									<Button variant="outline" onclick={copy} aria-live="polite"
+										>{copied ? m.overlay_copied() : m.overlay_copy()}</Button
+									>
+								</div>
+							{/if}
+							<fieldset class="grid gap-2.5">
+								<legend class="mb-2.5 text-sm">{m.overlay_blocks()}</legend>
+								{#each BLOCKS as [block, name] (block)}
+									<label class="flex cursor-pointer items-center gap-2.5 text-sm">
+										<Checkbox
+											bind:checked={
+												() => status.overlay.blocks[block],
+												(on) => overlay({ blocks: { ...status.overlay.blocks, [block]: on } })
+											}
+										/>
+										{name()}
+									</label>
+								{/each}
+							</fieldset>
+						</div>
+					</div>
+				</section>
+			{/if}
 		</div>
 	</div>
 {/snippet}

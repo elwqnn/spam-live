@@ -30,7 +30,7 @@ export const queryHref = (
 	return resolve((url.pathname + (search ? `?${search}` : '')) as Path);
 };
 
-export const loginHref = () => `${resolve('/settings')}?link`;
+export const loginHref = () => `${resolve('/settings' as Path)}?link`;
 
 async function viaApp(request: Request) {
 	const url = new URL(request.url);

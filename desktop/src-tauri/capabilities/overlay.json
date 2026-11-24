@@ -1,0 +1,14 @@
+{
+	"$schema": "../gen/schemas/desktop-schema.json",
+	"identifier": "overlay",
+	"windows": ["overlay"],
+	"permissions": [
+		"core:event:allow-listen",
+		"core:event:allow-unlisten",
+		"core:window:allow-start-dragging",
+		"allow-overlay-state",
+		"allow-overlay-decks",
+		"allow-overlay-pick",
+		"allow-overlay-hide"
+	]
+}

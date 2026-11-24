@@ -1,3 +1,5 @@
+import type { Options } from './overlay.js';
+
 export const SITE: string = import.meta.env.VITE_SITE_URL;
 
 export type Report = {
@@ -23,6 +25,9 @@ export type Status = {
 	manual: boolean;
 	autostart: boolean;
 	health: 'ok' | 'offline' | 'error';
+	overlay: Options;
+	obsError: string | null;
+	overlayError: string | null;
 };
 export type UploaderState = 'linking' | 'unlinked' | 'folder' | 'offline' | 'error' | 'watching';
 export type Move = 'back' | 'forward' | 'reload';

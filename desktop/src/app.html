@@ -7,6 +7,7 @@
 		<link rel="icon" href="/favicon.ico" sizes="32x32" />
 		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 		<script>
+			if (location.pathname === '/overlay') document.documentElement.classList.add('overlay');
 			try {
 				if (localStorage.getItem('shortcuts') === 'off')
 					document.documentElement.classList.add('keys-off');

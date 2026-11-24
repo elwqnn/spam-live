@@ -15,6 +15,15 @@
 	--head: 2.25rem;
 }
 
+:root.overlay {
+	color-scheme: normal;
+	background: transparent;
+}
+
+:root.overlay body {
+	background: transparent;
+}
+
 :is(
 	[data-slot='dialog-overlay'],
 	[data-slot='dialog-content'],

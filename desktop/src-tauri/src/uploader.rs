@@ -23,6 +23,7 @@ pub const STABLE: Duration = Duration::from_secs(5);
 pub const RETRY: Duration = Duration::from_secs(600);
 pub const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 pub const MAX_CHUNK: usize = 900_000;
+pub const MAX_READ: u64 = 8 * 1024 * 1024;
 
 pub fn default_folder(windows: bool, var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     let var = |key: &str| var(key).filter(|v| !v.is_empty()).map(PathBuf::from);
@@ -80,22 +81,53 @@ pub struct LogTail {
     offset: u64,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct Chunk {
+    pub reset: bool,
+    pub bytes: Vec<u8>,
+    pub done: bool,
+}
+
 impl LogTail {
     pub fn read(&mut self, path: &Path) -> io::Result<Vec<String>> {
+        let mut lines = Vec::new();
+        loop {
+            let before = self.offset;
+            let chunk = self.lines(path)?;
+            lines.extend(deck_lines(&chunk.bytes));
+            if chunk.done || self.offset == before {
+                return Ok(lines);
+            }
+        }
+    }
+
+    pub fn lines(&mut self, path: &Path) -> io::Result<Chunk> {
         let mut file = match File::open(path) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                return Ok(Chunk { reset: false, bytes: Vec::new(), done: true });
+            }
             file => file?,
         };
         let len = file.metadata()?.len();
-        if len < self.offset {
+        let reset = len < self.offset;
+        if reset {
             self.offset = 0;
         }
+        let done = len - self.offset <= MAX_READ;
         file.seek(SeekFrom::Start(self.offset))?;
-        let mut buf = Vec::new();
-        file.take(len - self.offset).read_to_end(&mut buf)?;
-        let end = buf.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+        let mut bytes = Vec::new();
+        file.take((len - self.offset).min(MAX_READ)).read_to_end(&mut bytes)?;
+        let end = match bytes.iter().rposition(|&b| b == b'\n') {
+            Some(i) => i + 1,
+            None if !done => {
+                self.offset += bytes.len() as u64;
+                return Ok(Chunk { reset, bytes: Vec::new(), done });
+            }
+            None => 0,
+        };
         self.offset += end as u64;
-        Ok(deck_lines(&buf[..end]))
+        bytes.truncate(end);
+        Ok(Chunk { reset, bytes, done })
     }
 }
 
@@ -512,6 +544,36 @@ mod tests {
 
         fs::write(&path, format!("{}4\n", line())).unwrap();
         assert_eq!(tail.read(&path).unwrap(), vec![format!("{MARKER}{DECKS}4")]);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn skips_a_long_tail_without_a_newline() {
+        let dir = temp("cap");
+        let path = dir.join("Player.log");
+        let mut text = vec![b'a'; MAX_READ as usize + 5];
+        text.extend_from_slice(format!("\n{}9\nrest", line()).as_bytes());
+        fs::write(&path, &text).unwrap();
+        let mut tail = LogTail::default();
+        assert_eq!(tail.lines(&path).unwrap(), Chunk { reset: false, bytes: Vec::new(), done: false });
+        assert_eq!(tail.offset, MAX_READ);
+        assert_eq!(tail.read(&path).unwrap(), vec![format!("{MARKER}{DECKS}9")]);
+        assert_eq!(tail.offset, text.len() as u64 - 4);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn reads_deck_lines_after_the_cap() {
+        let dir = temp("past-cap");
+        let path = dir.join("Player-prev.log");
+        let mut text = format!("{}1\n", line()).into_bytes();
+        text.extend(vec![b'a'; MAX_READ as usize]);
+        text.extend_from_slice(format!("\n{}2\n", line()).as_bytes());
+        text.extend(vec![b'b'; MAX_READ as usize / 2]);
+        text.extend_from_slice(format!("\n{}3\n", line()).as_bytes());
+        fs::write(&path, &text).unwrap();
+        let deck = |n: u8| format!("{MARKER}{DECKS}{n}");
+        assert_eq!(LogTail::default().read(&path).unwrap(), vec![deck(1), deck(2), deck(3)]);
         fs::remove_dir_all(dir).unwrap();
     }
 

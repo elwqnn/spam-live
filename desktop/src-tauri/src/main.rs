@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod obs;
+mod overlay;
 mod uploader;
 
 use std::{
@@ -10,26 +12,28 @@ use std::{
     sync::{
         Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
+        mpsc,
     },
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use reqwest::{
     Method, Url,
     header::{CONTENT_TYPE, USER_AGENT},
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tauri::{
-    AppHandle, Emitter, Manager, WindowEvent, Wry,
+    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry,
     ipc::{InvokeBody, Request},
     menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
     utils::config::{Csp, CspDirectiveSources},
 };
 use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_updater::{Update, UpdaterExt};
-use tauri_plugin_window_state::{AppHandleExt, StateFlags};
+use tauri_plugin_window_state::{AppHandleExt, StateFlags, WindowExt};
 
 use uploader::{Api, Fail, RETRY, Report, Uploader};
 
@@ -39,7 +43,8 @@ const SITE: &str = match option_env!("SPAM_SITE_URL") {
 };
 const RELEASES: &str = "https://github.com/elwqnn/spam-live/releases/latest";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const KEYRING_SERVICE: &str = "io.github.elwqnn.spamlive";
+const KEYRING_RELEASE: &str = "io.github.elwqnn.spamlive";
+const KEYRING_SERVICE: &str = if cfg!(debug_assertions) { "io.github.elwqnn.spamlive.dev" } else { KEYRING_RELEASE };
 const POLL: Duration = Duration::from_secs(2);
 const API_TIMEOUT: Duration = Duration::from_secs(60);
 const DEV_ORIGIN: &str = "http://localhost:1420";
@@ -47,6 +52,11 @@ const UPDATE_CHECK: Duration = Duration::from_secs(6 * 60 * 60);
 const HEARTBEAT: Duration = Duration::from_secs(5 * 60);
 const RECONNECT: Duration = Duration::from_secs(60);
 const WINDOW_STATE: StateFlags = StateFlags::SIZE.union(StateFlags::POSITION).union(StateFlags::MAXIMIZED);
+const OVERLAY: &str = "overlay";
+const OVERLAY_SIZE: (f64, f64) = (340.0, 620.0);
+const TICK: Duration = Duration::from_millis(250);
+const INDEX_CHECK: Duration = Duration::from_secs(2);
+const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 const APPIMAGE_VARS: [&str; 11] = [
     "LD_LIBRARY_PATH",
     "LD_PRELOAD",
@@ -66,6 +76,8 @@ struct Shared {
     data: Mutex<Data>,
     pairing: AtomicU64,
     http: reqwest::Client,
+    overlay: Mutex<overlay::Live>,
+    obs: Mutex<Option<obs::Server>>,
 }
 
 #[derive(Default)]
@@ -82,6 +94,8 @@ struct Data {
     manual: bool,
     reset: bool,
     health: Health,
+    obs_error: Option<String>,
+    overlay_error: Option<String>,
 }
 
 struct Tray {
@@ -125,6 +139,9 @@ struct Status {
     manual: bool,
     autostart: bool,
     health: Health,
+    overlay: overlay::Options,
+    obs_error: Option<String>,
+    overlay_error: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -136,8 +153,10 @@ struct Answer {
 }
 
 #[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
 struct Settings {
     folder: Option<PathBuf>,
+    overlay: overlay::Options,
 }
 
 #[derive(Deserialize)]
@@ -187,12 +206,21 @@ fn data(app: &AppHandle) -> MutexGuard<'_, Data> {
     app.state::<Shared>().inner().data.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+fn live(app: &AppHandle) -> MutexGuard<'_, overlay::Live> {
+    app.state::<Shared>().inner().overlay.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn agent() -> String {
+    format!("SPAM.live/{VERSION} ({})", std::env::consts::OS)
+}
+
 fn keyring() -> keyring::Result<keyring::Entry> {
     keyring::Entry::new(KEYRING_SERVICE, "device-token")
 }
 
 fn status(app: &AppHandle) -> Status {
     let autostart = app.autolaunch().is_enabled().unwrap_or(false);
+    let overlay = live(app).options;
     let d = data(app);
     Status {
         version: VERSION,
@@ -208,6 +236,9 @@ fn status(app: &AppHandle) -> Status {
         manual: d.manual,
         autostart,
         health: d.health,
+        overlay,
+        obs_error: d.obs_error.clone(),
+        overlay_error: d.overlay_error.clone(),
     }
 }
 
@@ -270,6 +301,12 @@ fn cache_file(app: &AppHandle, name: &str) -> Option<PathBuf> {
     let dir = app.path().app_cache_dir().ok()?;
     fs::create_dir_all(&dir).ok()?;
     Some(dir.join(name))
+}
+
+fn write_settings(app: &AppHandle, settings: &Settings) -> Result<(), String> {
+    let file = settings_file(app).ok_or("no config folder")?;
+    let json = serde_json::to_vec(settings).map_err(|e| e.to_string())?;
+    file.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| fs::write(&file, json)).map_err(|e| e.to_string())
 }
 
 fn apply_folder(app: &AppHandle, custom: Option<PathBuf>) {
@@ -339,12 +376,8 @@ fn unlink(app: AppHandle) -> Result<(), String> {
 #[tauri::command(async)]
 fn set_folder(app: AppHandle, path: Option<String>) -> Result<(), String> {
     let folder = path.map(|p| PathBuf::from(p.trim())).filter(|p| !p.as_os_str().is_empty());
-    let file = settings_file(&app).ok_or("no config folder")?;
-    let json = serde_json::to_vec(&Settings { folder: folder.clone() }).map_err(|e| e.to_string())?;
-    file.parent()
-        .map_or(Ok(()), fs::create_dir_all)
-        .and_then(|()| fs::write(&file, json))
-        .map_err(|e| e.to_string())?;
+    let overlay = live(&app).options;
+    write_settings(&app, &Settings { folder: folder.clone(), overlay })?;
     apply_folder(&app, folder);
     emit(&app);
     Ok(())
@@ -378,12 +411,7 @@ async fn api(app: AppHandle, request: Request<'_>) -> Result<Answer, String> {
     let method = header("x-method").and_then(api_method).ok_or("method is not allowed")?;
     let url = header("x-path").and_then(|path| api_url(site(), path)).ok_or("path is not allowed")?;
     let token = data(&app).token.clone();
-    let mut req = app
-        .state::<Shared>()
-        .http
-        .request(method, url)
-        .timeout(API_TIMEOUT)
-        .header(USER_AGENT, format!("SPAM.live/{VERSION} ({})", std::env::consts::OS));
+    let mut req = app.state::<Shared>().http.request(method, url).timeout(API_TIMEOUT).header(USER_AGENT, agent());
     if let Some(token) = &token {
         req = req.bearer_auth(token);
     }
@@ -676,6 +704,307 @@ fn worker(app: AppHandle) {
     }
 }
 
+fn save_windows(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let _ = handle.save_window_state(WINDOW_STATE);
+    });
+}
+
+fn hotkey() -> Shortcut {
+    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyO)
+}
+
+fn publish(app: &AppHandle) {
+    let mut l = live(app);
+    let state = l.state(site());
+    if l.sent.as_ref() == Some(&state) {
+        return;
+    }
+    l.json = serde_json::to_vec(&state).unwrap_or_default();
+    let _ = app.emit_to(OVERLAY, "overlay", &state);
+    l.sent = Some(state);
+}
+
+fn open_overlay(app: &AppHandle) -> Result<(), String> {
+    let (tx, rx) = mpsc::channel();
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(build_overlay(&handle).map_err(|e| e.to_string()));
+    })
+    .map_err(|e| e.to_string())?;
+    rx.recv().map_err(|e| e.to_string())?
+}
+
+fn build_overlay(app: &AppHandle) -> tauri::Result<()> {
+    let (width, height) = OVERLAY_SIZE;
+    let (x, y) = app.primary_monitor().ok().flatten().map_or((24.0, 120.0), |m| {
+        let scale = m.scale_factor();
+        let (left, top) = (f64::from(m.position().x) / scale, f64::from(m.position().y) / scale);
+        (left + f64::from(m.size().width) / scale - width - 24.0, top + 120.0)
+    });
+    let window = WebviewWindowBuilder::new(app, OVERLAY, WebviewUrl::App("overlay".into()))
+        .title("SPAM.live overlay")
+        .inner_size(width, height)
+        .position(x, y)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .focusable(false)
+        .build()?;
+    let _ = window.restore_state(StateFlags::POSITION);
+    window.set_ignore_cursor_events(true)
+}
+
+fn obs_reply(app: &AppHandle, path: &str) -> obs::Reply {
+    let asset = |name: &str| app.asset_resolver().get(name.to_string());
+    let found = match path {
+        "/" => return obs::Reply { headers: vec![("Location", "/overlay".into())], ..obs::Reply::status("302 Found") },
+        "/state" => return obs::Reply::ok("application/json", live(app).json.clone()),
+        "/overlay" => asset("index.html"),
+        _ if path.starts_with("/_app/") && obs::safe_path(path) => {
+            asset(path).filter(|a| !a.mime_type.starts_with("text/html"))
+        }
+        _ => None,
+    };
+    let Some(found) = found else { return obs::Reply::status("404 Not Found") };
+    let mut reply = obs::Reply::ok(found.mime_type, found.bytes);
+    if let Some(csp) = found.csp_header {
+        reply.headers.push(("Content-Security-Policy", csp));
+    }
+    reply
+}
+
+fn apply_overlay(app: &AppHandle, options: overlay::Options) {
+    let shared = app.state::<Shared>();
+    let mut server = shared.obs.lock().unwrap_or_else(PoisonError::into_inner);
+    {
+        let mut l = live(app);
+        l.options = options;
+        l.interactive &= options.enabled;
+    }
+    if options.obs && server.is_none() {
+        let handle = app.clone();
+        match obs::Server::start(obs::PORT, move |path| obs_reply(&handle, path)) {
+            Ok(started) => {
+                *server = Some(started);
+                data(app).obs_error = None;
+            }
+            Err(e) => data(app).obs_error = Some(e.to_string()),
+        }
+    } else if !options.obs {
+        *server = None;
+        data(app).obs_error = None;
+    }
+}
+
+fn toggle_overlay(app: &AppHandle) {
+    {
+        let mut l = live(app);
+        l.interactive = !l.interactive && l.options.enabled;
+        l.game.dismissed &= !l.interactive;
+    }
+    publish(app);
+}
+
+#[derive(Default)]
+struct Applied {
+    hotkey: Option<Result<(), String>>,
+    window: Option<String>,
+    interactive: bool,
+}
+
+fn sync_overlay(app: &AppHandle, applied: &mut Applied) {
+    let want = live(app).want();
+    if want.hotkey != applied.hotkey.is_some() {
+        applied.hotkey = if want.hotkey {
+            Some(app.global_shortcut().register(hotkey()).map_err(|e| e.to_string()))
+        } else {
+            let _ = app.global_shortcut().unregister(hotkey());
+            None
+        };
+    }
+    let window = app.get_webview_window(OVERLAY);
+    if !want.window {
+        applied.window = None;
+    }
+    if want.window && window.is_none() && applied.window.is_none() {
+        applied.interactive = false;
+        applied.window = open_overlay(app).err();
+    } else if !want.window
+        && let Some(window) = window
+    {
+        save_windows(app);
+        let _ = window.destroy();
+        applied.interactive = false;
+    }
+    if let Some(window) = app.get_webview_window(OVERLAY).filter(|_| want.window)
+        && want.interactive != applied.interactive
+    {
+        applied.interactive = want.interactive;
+        let _ = window.set_ignore_cursor_events(!want.interactive);
+        let _ = window.set_focusable(want.interactive);
+        if !want.interactive {
+            save_windows(app);
+        }
+    }
+    let error = applied.window.clone().or_else(|| applied.hotkey.clone().and_then(Result::err));
+    let changed = {
+        let mut d = data(app);
+        let changed = d.overlay_error != error;
+        d.overlay_error = error;
+        changed
+    };
+    if changed {
+        emit(app);
+    }
+}
+
+async fn fetch<T: DeserializeOwned>(app: &AppHandle, url: Option<Url>, token: Option<&str>) -> Option<T> {
+    let mut req = app.state::<Shared>().http.get(url?).timeout(FETCH_TIMEOUT).header(USER_AGENT, agent());
+    if let Some(token) = token {
+        req = req.bearer_auth(token);
+    }
+    let res = req.send().await.ok()?;
+    if !res.status().is_success() {
+        return None;
+    }
+    res.json().await.ok()
+}
+
+async fn fetch_names(app: &AppHandle, lang: String) {
+    let names = fetch::<Vec<overlay::ApiCard>>(app, overlay::cards_url(site(), &lang), None).await;
+    live(app).names.insert(lang, names.map(overlay::names).ok_or(SystemTime::now()));
+}
+
+#[tauri::command(async)]
+fn set_overlay(app: AppHandle, options: overlay::Options) -> Result<(), String> {
+    let folder = {
+        let d = data(&app);
+        if d.custom { d.folder.clone() } else { None }
+    };
+    write_settings(&app, &Settings { folder, overlay: options })?;
+    apply_overlay(&app, options);
+    emit(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn set_lang(app: AppHandle, lang: String) {
+    if lang.len() == 2 && lang.bytes().all(|b| b.is_ascii_lowercase()) {
+        live(&app).lang = lang;
+        publish(&app);
+    }
+}
+
+#[tauri::command]
+fn overlay_state(app: AppHandle) -> overlay::State {
+    live(&app).state(site())
+}
+
+#[tauri::command]
+fn overlay_hide(app: AppHandle) {
+    {
+        let mut l = live(&app);
+        l.game.dismissed = true;
+        l.interactive = false;
+    }
+    publish(&app);
+}
+
+#[tauri::command]
+fn overlay_pick(app: AppHandle, cards: Vec<String>) -> Result<(), String> {
+    if cards.len() != 4 || !cards.iter().all(|c| overlay::uuid(c)) {
+        return Err("not a deck".into());
+    }
+    live(&app).deck.picked = Some(cards);
+    publish(&app);
+    Ok(())
+}
+
+#[tauri::command]
+async fn overlay_decks(app: AppHandle) -> Result<Vec<overlay::Choice>, String> {
+    let lang = live(&app).lang().to_string();
+    if !live(&app).names.get(&lang).is_some_and(Result::is_ok) {
+        fetch_names(&app, lang).await;
+    }
+    let token = data(&app).token.clone();
+    let top = match token {
+        Some(token) => {
+            let url = Url::parse(&format!("{}/api/me/top-decks", site())).ok();
+            fetch(&app, url, Some(&token)).await.unwrap_or_default()
+        }
+        None => Vec::new(),
+    };
+    Ok(live(&app).choices(top, site()))
+}
+
+fn overlay_worker(app: AppHandle) {
+    let mut reader = overlay::Reader::default();
+    let mut folder: Option<PathBuf> = None;
+    let mut seen = None;
+    let mut scanned: Option<Instant> = None;
+    let mut applied = Applied::default();
+    loop {
+        let now = SystemTime::now();
+        let current = data(&app).folder.clone();
+        if current != folder {
+            folder = current;
+            reader = overlay::Reader::default();
+            seen = None;
+            scanned = None;
+            let mut l = live(&app);
+            l.game = overlay::Game::default();
+            l.deck = overlay::Deck::default();
+            l.stats.clear();
+        }
+        if let Some(folder) = &folder {
+            while let Ok(batch) = reader.read(&folder.join("Player.log"), now) {
+                let done = batch.done;
+                live(&app).apply(batch);
+                if done {
+                    break;
+                }
+            }
+            if scanned.is_none_or(|at| at.elapsed() >= INDEX_CHECK) {
+                scanned = Some(Instant::now());
+                if let Some(entries) = overlay::scan(folder, &mut seen) {
+                    live(&app).deck.update(entries);
+                }
+            }
+        }
+        live(&app).tick(now);
+        publish(&app);
+        sync_overlay(&app, &mut applied);
+        thread::sleep(TICK);
+    }
+}
+
+fn fetch_worker(app: AppHandle) {
+    loop {
+        let job = live(&app).job(SystemTime::now());
+        match job {
+            None => thread::sleep(TICK),
+            Some(overlay::Job::Names(lang)) => tauri::async_runtime::block_on(fetch_names(&app, lang)),
+            Some(overlay::Job::Stats(key)) => {
+                let (card, min, lang) = &key;
+                let found = overlay::level(*min, |min| {
+                    tauri::async_runtime::block_on(fetch(&app, overlay::stats_url(site(), card, min, lang), None))
+                });
+                let stats = found.map(|(stats, all)| stats.into_stats(all, site())).ok_or(SystemTime::now());
+                live(&app).stats.insert(key, stats);
+            }
+        }
+        publish(&app);
+    }
+}
+
 fn csp(context: &mut tauri::Context<Wry>) {
     let security = &mut context.config_mut().app.security;
     let Some(policy) = security.csp.take() else { return };
@@ -694,7 +1023,21 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_autostart::Builder::new().arg("--minimized").build())
-        .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(WINDOW_STATE).build())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(WINDOW_STATE)
+                .skip_initial_state(OVERLAY)
+                .build(),
+        )
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _, event| {
+                    if event.state == ShortcutState::Pressed {
+                        toggle_overlay(app);
+                    }
+                })
+                .build(),
+        )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri::plugin::Builder::<Wry>::new("links")
@@ -719,7 +1062,13 @@ fn main() {
             tray_labels,
             api,
             browse,
-            restart
+            restart,
+            set_overlay,
+            set_lang,
+            overlay_state,
+            overlay_decks,
+            overlay_pick,
+            overlay_hide
         ])
         .setup(|app| {
             let settings: Settings = settings_file(app.handle())
@@ -727,6 +1076,7 @@ fn main() {
                 .and_then(|json| serde_json::from_slice(&json).ok())
                 .unwrap_or_default();
             apply_folder(app.handle(), settings.folder);
+            apply_overlay(app.handle(), settings.overlay);
             let open = MenuItem::with_id(app, "open", "Open", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let update = MenuItem::with_id(app, "update", "Update ready, restart", true, None::<&str>)?;
@@ -761,6 +1111,10 @@ fn main() {
             }
             let handle = app.handle().clone();
             thread::spawn(move || worker(handle));
+            let handle = app.handle().clone();
+            thread::spawn(move || overlay_worker(handle));
+            let handle = app.handle().clone();
+            thread::spawn(move || fetch_worker(handle));
             if !cfg!(debug_assertions) {
                 let handle = app.handle().clone();
                 thread::spawn(move || updates(handle));
@@ -770,7 +1124,11 @@ fn main() {
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
-                let _ = window.hide();
+                if window.label() == OVERLAY {
+                    overlay_hide(window.app_handle().clone());
+                } else {
+                    let _ = window.hide();
+                }
             }
         })
         .run(context)
@@ -887,6 +1245,42 @@ mod tests {
         for method in ["HEAD", "OPTIONS", "TRACE", "CONNECT", "get", ""] {
             assert!(api_method(method).is_none(), "{method}");
         }
+    }
+
+    #[test]
+    fn debug_builds_use_their_own_keyring_entry() {
+        assert_eq!(KEYRING_SERVICE != KEYRING_RELEASE, cfg!(debug_assertions));
+    }
+
+    #[test]
+    fn allows_each_command_in_one_window() {
+        let list = |text: &str, start: &str| -> Vec<String> {
+            let rest = &text[text.find(start).unwrap() + start.len()..];
+            rest[..rest.find(']').unwrap()]
+                .split(',')
+                .map(|item| item.trim().trim_matches('"').to_string())
+                .filter(|item| !item.is_empty())
+                .collect()
+        };
+        let allowed = |json: &str| -> Vec<String> {
+            let caps: serde_json::Value = serde_json::from_str(json).unwrap();
+            caps["permissions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|p| p.as_str()?.strip_prefix("allow-").map(|c| c.replace('-', "_")))
+                .collect()
+        };
+        let handlers = list(include_str!("main.rs"), "generate_handler![");
+        let commands = list(include_str!("../build.rs"), "COMMANDS: &[&str] = &[");
+        assert_eq!(handlers, commands);
+        let main = allowed(include_str!("../capabilities/default.json"));
+        let overlay = allowed(include_str!("../capabilities/overlay.json"));
+        for command in &commands {
+            assert!(main.contains(command) != overlay.contains(command), "{command}");
+            assert_eq!(overlay.contains(command), command.starts_with("overlay_"), "{command}");
+        }
+        assert_eq!(main.len() + overlay.len(), commands.len());
     }
 
     #[test]
