@@ -23,6 +23,7 @@
 	import ToxIcon from './ToxIcon.svelte';
 	import TrendMenu from './TrendMenu.svelte';
 	import VersionSelect from './VersionSelect.svelte';
+	import WinRange from './WinRange.svelte';
 	import WinRate from './WinRate.svelte';
 	import type { Writes } from '#ui/writes.js';
 
@@ -31,6 +32,7 @@
 		name: string;
 		rate: number;
 		games: number;
+		wins: number;
 		winRate?: number | null;
 		tox?: Schemas['ToxStats'];
 	};
@@ -85,14 +87,21 @@
 	);
 </script>
 
-{#snippet stat(label: string, value: string | number, change?: number | null, color = false)}
+{#snippet stat(
+	label: string,
+	value: string | number,
+	change?: number | null,
+	color = false,
+	range?: { games: number; wins?: number }
+)}
 	<div class="grid content-start gap-1 p-4">
 		<dt class="eyebrow text-muted-foreground">{label}</dt>
-		<dd class="grid gap-1">
+		<dd class="grid justify-items-start gap-1">
 			<span
 				class="text-2xl tabular-nums"
 				style:color={color ? winRateColor(stats?.winRate) : undefined}>{value}</span
 			>
+			{#if range}<WinRange games={range.games} wins={range.wins} />{/if}
 			<Change value={change} {color} class="text-sm" />
 		</dd>
 	</div>
@@ -135,6 +144,7 @@
 							<span style:color={winRateColor(row.winRate)}
 								><span class="sr-only">{m.win_rate()}</span> {percent(row.winRate)}</span
 							>
+							<WinRange games={row.games} wins={row.wins} />
 							<span class="eyebrow text-muted-foreground"
 								>{row.games} {m.games_unit({ count: row.games })}</span
 							>
@@ -154,28 +164,58 @@
 		{#if rows.length}
 			<ul class="divide-y border bg-card text-sm">
 				{#each rows as row (row.id)}
-					<li class="flex items-center gap-3 px-3 py-2">
+					<li class="grid gap-2 px-3 py-2">
+						<div class="flex items-center gap-3">
+							{#if row.tox}
+								<ToxIcon id={row.tox.tox} image={row.tox.image} class="size-8" />
+							{/if}
+							<span class="flex min-w-0 flex-1 items-center gap-2">
+								<span class="truncate">{row.name}</span>
+								{#if row.tox?.rarity}<RarityMark rarity={row.tox.rarity} />{/if}
+							</span>
+							<dl class="flex shrink-0 items-center gap-x-5 text-[13px] tabular-nums">
+								<div class="grid gap-0.5 text-right">
+									<dt class="eyebrow text-[10px] text-muted-foreground">{rateLabel}</dt>
+									<dd>{percent(row.rate)}</dd>
+								</div>
+								<div class="grid gap-0.5 text-right">
+									<dt class="eyebrow text-[10px] text-muted-foreground">{m.games()}</dt>
+									<dd>{row.games}</dd>
+								</div>
+								<div class="grid gap-0.5">
+									<dt class="text-right eyebrow text-[10px] text-muted-foreground">
+										{m.win_rate()}
+									</dt>
+									<dd class="grid justify-items-end">
+										<WinRate value={row.winRate} element={card.element} />
+										<WinRange games={row.games} wins={row.wins} />
+									</dd>
+								</div>
+							</dl>
+						</div>
 						{#if row.tox}
-							<ToxIcon id={row.tox.tox} image={row.tox.image} class="size-8" />
+							<p class="sr-only">{m.buy_turns()}</p>
+							<dl class="grid grid-cols-3 gap-2 pl-11 text-[13px] tabular-nums">
+								{#each row.tox.turns as t (t.from)}
+									<div class="grid content-start gap-0.5">
+										<dt class="eyebrow text-[10px] text-muted-foreground">
+											{t.to == null
+												? m.turns_from({ from: t.from })
+												: m.turns_range({ from: t.from, to: t.to })}
+										</dt>
+										<dd class="grid justify-items-start">
+											<span
+												><span style:color={winRateColor(t.winRate)}>{percent(t.winRate)}</span>
+												<span class="text-xs text-muted-foreground"
+													>{m.games_count({ count: t.games })}</span
+												></span
+											>
+											<WinRange games={t.games} wins={t.wins} />
+										</dd>
+									</div>
+								{/each}
+							</dl>
 						{/if}
-						<span class="flex min-w-0 flex-1 items-center gap-2">
-							<span class="truncate">{row.name}</span>
-							{#if row.tox?.rarity}<RarityMark rarity={row.tox.rarity} />{/if}
-						</span>
-						<dl class="flex shrink-0 items-center gap-x-5 text-[13px] tabular-nums">
-							<div class="grid gap-0.5 text-right">
-								<dt class="eyebrow text-[10px] text-muted-foreground">{rateLabel}</dt>
-								<dd>{percent(row.rate)}</dd>
-							</div>
-							<div class="grid gap-0.5 text-right">
-								<dt class="eyebrow text-[10px] text-muted-foreground">{m.games()}</dt>
-								<dd>{row.games}</dd>
-							</div>
-							<div class="grid gap-0.5">
-								<dt class="text-right eyebrow text-[10px] text-muted-foreground">{m.win_rate()}</dt>
-								<dd><WinRate value={row.winRate} element={card.element} /></dd>
-							</div>
-						</dl>
 					</li>
 				{/each}
 			</ul>
@@ -257,7 +297,13 @@
 					<dl class="cells grid grid-cols-3">
 						{@render stat(m.play_rate(), percent(stats?.playRate), stats?.playRateChange)}
 						{@render stat(m.games(), stats?.games ?? 0)}
-						{@render stat(m.win_rate(), percent(stats?.winRate), stats?.winRateChange, true)}
+						{@render stat(
+							m.win_rate(),
+							percent(stats?.winRate),
+							stats?.winRateChange,
+							true,
+							stats ?? undefined
+						)}
 					</dl>
 				</div>
 			</section>

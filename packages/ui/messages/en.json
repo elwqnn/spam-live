@@ -74,6 +74,23 @@
 	"stars_per_game": "Stars per game",
 	"first_win_rate": "Win rate when first",
 	"second_win_rate": "Win rate when second",
+	"win_range": "95 % range",
+	"win_range_tip": "With 95 % confidence, the true win rate is in this range (Wilson score interval). Few games give a wide range.",
+	"behind_win_rate": "Win rate when behind",
+	"lead_wins": "Wins without being behind",
+	"wins_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} win",
+				"countPlural=*": "{count} wins"
+			}
+		}
+	],
+	"turns_range": "Turns {from}–{to}",
+	"turns_from": "Turn {from}+",
+	"buy_turns": "Win rate by the turn of the first buy",
 	"games_count": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -771,7 +788,7 @@
 	"analytics_steam_players": "Players in game on Steam, last 7 days",
 	"palette_patch_notes": "Open the patch notes",
 	"replay_title": "From replays",
-	"replay_text": "Data from the decoded replays of ranked matches, in the selected version. The talent rates use the replays that show the talents of the deck: the replay of its player, or a replay with the end of the match.",
+	"replay_text": "Data from the decoded replays of ranked matches, in the selected version. The talent rates use the replays that show the talents of the deck: the replay of its player, or a replay with the end of the match. Under each Tox: the win rate by the turn of the first buy of this Tox on this card.",
 	"replay_none": "No replay data for this card yet.",
 	"replay_list_none": "No data yet.",
 	"replay_games": "Games with a replay",

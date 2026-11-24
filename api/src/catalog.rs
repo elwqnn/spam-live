@@ -277,6 +277,18 @@ impl Catalog {
         out
     }
 
+    pub fn card_hp(&self) -> (Vec<String>, Vec<Uuid>, Vec<i64>) {
+        let mut out = (Vec::new(), Vec::new(), Vec::new());
+        for v in &self.versions {
+            for c in &v.cards {
+                out.0.push(v.name.clone());
+                out.1.push(c.id);
+                out.2.push(c.hp);
+            }
+        }
+        out
+    }
+
     pub fn talent_name(&self, id: &str, lang: &str) -> Option<String> {
         self.versions.iter().find_map(|v| v.talents.get(id)).and_then(|e| tr(&e.name, lang))
     }

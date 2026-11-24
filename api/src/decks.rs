@@ -170,8 +170,10 @@ async fn load(s: &AppState, id: i64, viewer: Option<i64>) -> Result<DeckDetail, 
     .await?
     .ok_or_else(deck_not_found)?;
     let version = s.catalog.latest().to_string();
-    let current = stats::key_stats(&s.db, &row.deck.cards, Some(&version)).await?;
-    let all = stats::key_stats(&s.db, &row.deck.cards, None).await?;
+    let (current, all) = tokio::try_join!(
+        stats::key_stats(s, &row.deck.cards, Some(&version)),
+        stats::key_stats(s, &row.deck.cards, None)
+    )?;
     Ok(DeckDetail {
         guide_html: render_guide(&row.guide),
         deck: row.deck,
@@ -290,7 +292,12 @@ pub async fn preview(_user: CurrentUser, Json(body): Json<GuidePreview>) -> Resu
         description = "myVote is 1 (up), -1 (down) or null (no vote or no login). stats: the deck key stats for the \
             latest catalog version and for all versions. starsPerGame: the mean star change of the seats with replay \
             end data, null at 0. firstWinRate and secondWinRate: the win rate when the deck plays first or second, \
-            from the replay end data, null at 0 games."), (status = 404, body = ErrorBody)))]
+            from the replay end data, null at 0 games. hpGames: the seats whose match has HP per turn for both \
+            seats and whose cards the catalog knows. A seat is behind at the end of a turn when its HP share (HP / start HP, the sum of the catalog hp \
+            of its 4 cards for the match version, else the latest version) is lower than the share of the other \
+            seat. behindGames: the seats that were behind at the end of 1 turn or more, with behindWins, \
+            behindWinRate and behindWinScore. leadWins: the wins with HP data that were never behind; leadWinShare = \
+            leadWins / the wins with HP data, null at 0."), (status = 404, body = ErrorBody)))]
 pub async fn get_deck(
     State(s): State<AppState>,
     user: Option<CurrentUser>,

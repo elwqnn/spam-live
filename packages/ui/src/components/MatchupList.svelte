@@ -2,6 +2,7 @@
 	import { percent, winRateColor, type Schemas } from '#ui';
 	import { art, href } from '$host';
 	import { m } from '$paraglide/messages.js';
+	import WinRange from './WinRange.svelte';
 
 	let {
 		title,
@@ -42,6 +43,7 @@
 						<span style:color={winRateColor(row.winRate)}
 							><span class="sr-only">{m.win_rate()}</span> {percent(row.winRate)}</span
 						>
+						<WinRange games={row.games} wins={row.wins} />
 						<span class="eyebrow text-muted-foreground"
 							>{row.games} {m.games_unit({ count: row.games })}</span
 						>

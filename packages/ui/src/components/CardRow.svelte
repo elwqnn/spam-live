@@ -7,6 +7,7 @@
 	import CardBadgeStack from './CardBadgeStack.svelte';
 	import Change from './Change.svelte';
 	import TierBadge from './TierBadge.svelte';
+	import WinRange from './WinRange.svelte';
 	import WinRate from './WinRate.svelte';
 
 	let {
@@ -72,6 +73,7 @@
 				<dt class="text-right eyebrow text-[10px] text-muted-foreground">{m.win_rate()}</dt>
 				<dd class="grid justify-items-end">
 					<WinRate value={stats.winRate} element={card.element} />
+					<span class="relative"><WinRange games={stats.games} wins={stats.wins} /></span>
 					<Change value={stats.winRateChange} color class="text-[11px]" />
 				</dd>
 			</div>

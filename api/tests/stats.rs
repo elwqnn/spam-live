@@ -115,7 +115,7 @@ fn rounded(v: Value) -> Value {
         Value::Object(o) => Value::Object(
             o.into_iter()
                 .map(|(k, v)| match v.as_f64() {
-                    Some(f) if k == "winScore" => (k, json!((f * 1e9).round())),
+                    Some(f) if k == "winScore" || k == "behindWinScore" => (k, json!((f * 1e9).round())),
                     _ => (k, rounded(v)),
                 })
                 .collect(),
@@ -135,7 +135,8 @@ fn key_stats(games: i64, wins: i64, win_rate: Option<f64>) -> Value {
     json!({
         "games": games, "wins": wins, "winRate": win_rate, "winScore": wilson(games, wins),
         "starsPerGame": null, "starsGames": 0, "firstGames": 0, "firstWinRate": null, "secondGames": 0,
-        "secondWinRate": null
+        "secondWinRate": null, "hpGames": 0, "behindGames": 0, "behindWins": 0, "behindWinRate": null,
+        "behindWinScore": null, "leadWins": 0, "leadWinShare": null
     })
 }
 
@@ -1048,4 +1049,129 @@ async fn max_rank_filter(pool: PgPool) {
             assert_eq!(res.body, json!({ "error": "maxRank must be 100, 500 or 1000" }), "{path}");
         }
     }
+}
+
+async fn hp(pool: &PgPool, uid: &str, rows: &[(i16, i32, i32)]) {
+    for &(seat, turn, hp) in rows {
+        sqlx::query("INSERT INTO hp_turns (game_uid, seat, turn, hp, decoder_version) VALUES ($1, $2, $3, $4, 2)")
+            .bind(uid)
+            .bind(seat)
+            .bind(turn)
+            .bind(hp)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+}
+
+#[sqlx::test]
+async fn deck_behind_in_hp(pool: PgPool) {
+    let (a, b) = (ids(SEAT0_CARDS), ids(SEAT1_CARDS));
+    let n = &mut 0;
+    add(&pool, n, m(&a, &b, Some(0)), 2).await;
+    add(&pool, n, m(&a, &b, Some(1)), 1).await;
+    add(&pool, n, m(&a, &b, Some(0)), 1).await;
+    add(&pool, n, m(&a, &b, Some(1)), 1).await;
+    add(&pool, n, m(&b, &a, Some(1)), 1).await;
+    add(&pool, n, M { version: "1.27.0", ..m(&a, &b, Some(1)) }, 1).await;
+    hp(&pool, "match-1", &[(0, 1, 2040), (1, 1, 2560), (0, 2, 1530), (1, 2, 1600)]).await;
+    hp(&pool, "match-2", &[(0, 1, 1275), (1, 1, 1920), (0, 2, 1275), (1, 2, 0)]).await;
+    hp(&pool, "match-3", &[(0, 1, 2550), (1, 1, 2560), (0, 2, 0), (1, 2, 1600)]).await;
+    hp(&pool, "match-4", &[(0, 1, 100), (0, 2, 50)]).await;
+    hp(&pool, "match-6", &[(0, 1, 2400), (1, 1, 2040)]).await;
+    hp(&pool, "match-7", &[(0, 1, 2040), (1, 1, 3200)]).await;
+    let app = app(pool.clone());
+    let (_, cookie) = user(&pool, "76561190000000001").await;
+    let body = json!({ "name": "D", "cards": SEAT0_CARDS, "talents": [0, 0, 0, 0] });
+    let deck = send(&app, req("POST", "/api/decks", &cookie, Some(body))).await.body["id"].as_i64().unwrap();
+    let stats = send(&app, get(&format!("/api/decks/{deck}"), &cookie)).await.body["stats"].clone();
+    let fields = |s: &Value| {
+        let keys =
+            ["hpGames", "behindGames", "behindWins", "behindWinRate", "behindWinScore", "leadWins", "leadWinShare"];
+        rounded(Value::Object(keys.iter().map(|k| (k.to_string(), s[*k].clone())).collect()))
+    };
+    let expected = |hp_games: i64, behind: i64| {
+        rounded(json!({
+            "hpGames": hp_games, "behindGames": behind, "behindWins": 1, "behindWinRate": 1.0 / behind as f64,
+            "behindWinScore": wilson(behind, 1), "leadWins": 2, "leadWinShare": 2.0 / 3.0
+        }))
+    };
+    assert_eq!(fields(&stats["current"]), expected(4, 2));
+    assert_eq!(fields(&stats["all"]), expected(5, 3));
+    assert_eq!((&stats["current"]["games"], &stats["current"]["wins"]), (&json!(6), &json!(4)));
+
+    let body = json!({ "name": "E", "cards": SEAT1_CARDS, "talents": [0, 0, 0, 0] });
+    let other = send(&app, req("POST", "/api/decks", &cookie, Some(body))).await.body["id"].as_i64().unwrap();
+    let current = &send(&app, get(&format!("/api/decks/{other}"), &cookie)).await.body["stats"]["current"];
+    assert_eq!(
+        fields(current),
+        rounded(json!({
+            "hpGames": 4, "behindGames": 4, "behindWins": 1, "behindWinRate": 0.25, "behindWinScore": wilson(4, 1),
+            "leadWins": 0, "leadWinShare": 0.0
+        }))
+    );
+}
+
+async fn buys(pool: &PgPool, uid: &str, rows: &[(i32, i32, &str, &str)]) {
+    for seat in [0i16, 1] {
+        sqlx::query("INSERT INTO match_event_sources (game_uid, seat, own, decoder_version) VALUES ($1, $2, true, 2)")
+            .bind(uid)
+            .bind(seat)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+    for &(idx, turn, card, tox) in rows {
+        sqlx::query(
+            "INSERT INTO shop_buys (game_uid, seat, idx, turn, card, tox, decoder_version)
+             VALUES ($1, 0, $2, $3, $4::uuid, $5::uuid, 2)",
+        )
+        .bind(uid)
+        .bind(idx)
+        .bind(turn)
+        .bind(card)
+        .bind(tox)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
+#[sqlx::test]
+async fn tox_win_rate_by_buy_turn(pool: PgPool) {
+    let (a, b) = (ids(SEAT0_CARDS), ids(SEAT1_CARDS));
+    let n = &mut 0;
+    add(&pool, n, m(&a, &b, Some(0)), 1).await;
+    add(&pool, n, m(&a, &b, Some(1)), 1).await;
+    add(&pool, n, m(&a, &b, Some(0)), 2).await;
+    let [c0, c1, ..] = SEAT0_CARDS;
+    buys(&pool, "match-1", &[(0, 3, c0, TOX[0]), (1, 8, c0, TOX[0]), (2, 11, c0, TOX[1])]).await;
+    buys(&pool, "match-2", &[(0, 7, c0, TOX[0])]).await;
+    buys(&pool, "match-3", &[(0, 6, c0, TOX[0]), (1, 6, c1, TOX[1])]).await;
+    buys(&pool, "match-4", &[]).await;
+    let app = app(pool.clone());
+    let uri = format!("/api/stats/cards/{c0}/replay?version=1.29");
+    let res = send(&app, get(&uri, "")).await;
+    assert_eq!(res.status, StatusCode::OK);
+    assert_eq!(res.body["games"], 4);
+    let turns = |tox: &str| {
+        let row = res.body["tox"].as_array().unwrap().iter().find(|t| t["tox"] == tox).unwrap();
+        rounded(row["turns"].clone())
+    };
+    let bucket = |from: i32, to: Option<i32>, games: i64, wins: i64| {
+        json!({
+            "from": from, "to": to, "games": games, "wins": wins,
+            "winRate": (games > 0).then(|| wins as f64 / games as f64), "winScore": wilson(games, wins)
+        })
+    };
+    assert_eq!(
+        turns(TOX[0]),
+        rounded(json!([bucket(1, Some(5), 1, 1), bucket(6, Some(10), 2, 1), bucket(11, None, 0, 0)]))
+    );
+    assert_eq!(
+        turns(TOX[1]),
+        rounded(json!([bucket(1, Some(5), 0, 0), bucket(6, Some(10), 0, 0), bucket(11, None, 1, 1)]))
+    );
+    let res = send(&app, get(&format!("{uri}&minStars=1"), "")).await;
+    assert_eq!((&res.body["games"], &res.body["tox"]), (&json!(0), &json!([])));
 }

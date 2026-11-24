@@ -12,6 +12,7 @@
 	import DeckVotes from './DeckVotes.svelte';
 	import LiveLines from './LiveLines.svelte';
 	import Time from './Time.svelte';
+	import WinRange from './WinRange.svelte';
 
 	let {
 		deck,
@@ -57,8 +58,11 @@
 	<dl class="mt-auto flex flex-wrap gap-x-6 gap-y-2 text-[13px] tabular-nums">
 		<div class="grid gap-0.5">
 			<dt class="eyebrow text-[10px] text-muted-foreground">{m.win_rate()}</dt>
-			<dd class={{ 'lg:text-2xl': large, 'shader-text': reasons.includes('winrate') }}>
-				{percent(deck.winRate)}
+			<dd class="grid justify-items-start">
+				<span class={{ 'lg:text-2xl': large, 'shader-text': reasons.includes('winrate') }}
+					>{percent(deck.winRate)}</span
+				>
+				<WinRange games={deck.games} wins={deck.wins} />
 			</dd>
 		</div>
 		<div class="grid gap-0.5">

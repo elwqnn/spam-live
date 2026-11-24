@@ -74,6 +74,23 @@
 	"stars_per_game": "Étoiles par partie",
 	"first_win_rate": "Taux de victoire en premier",
 	"second_win_rate": "Taux de victoire en second",
+	"win_range": "Intervalle à 95 %",
+	"win_range_tip": "Avec une confiance de 95 %, le vrai taux de victoire est dans cet intervalle (intervalle de Wilson). Peu de parties donnent un intervalle large.",
+	"behind_win_rate": "Taux de victoire en retard",
+	"lead_wins": "Victoires sans retard",
+	"wins_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} victoire",
+				"countPlural=*": "{count} victoires"
+			}
+		}
+	],
+	"turns_range": "Tours {from} à {to}",
+	"turns_from": "Tour {from} et plus",
+	"buy_turns": "Taux de victoire selon le tour du premier achat",
 	"games_count": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -771,7 +788,7 @@
 	"analytics_steam_players": "Joueurs en jeu sur Steam, 7 derniers jours",
 	"palette_patch_notes": "Ouvrir les notes de patch",
 	"replay_title": "Depuis les replays",
-	"replay_text": "Données des replays décodés des parties classées, dans la version choisie. Les taux des talents utilisent les replays qui montrent les talents du deck : le replay de son joueur, ou un replay avec la fin de la partie.",
+	"replay_text": "Données des replays décodés des parties classées, dans la version choisie. Les taux des talents utilisent les replays qui montrent les talents du deck : le replay de son joueur, ou un replay avec la fin de la partie. Sous chaque Tox : le taux de victoire selon le tour du premier achat de ce Tox sur cette carte.",
 	"replay_none": "Aucune donnée de replay pour cette carte pour l'instant.",
 	"replay_list_none": "Aucune donnée pour l'instant.",
 	"replay_games": "Parties avec un replay",

@@ -21,6 +21,7 @@
 	import { Button, buttonVariants } from '#ui/components/ui/button/index.js';
 	import { Textarea } from '#ui/components/ui/textarea/index.js';
 	import TitleRow from '#ui/components/TitleRow.svelte';
+	import WinRange from '#ui/components/WinRange.svelte';
 	import { text } from '#ui/deck.js';
 	import { pageUrl } from '#ui/modal.js';
 	import { comments as counts } from '#ui/live.js';
@@ -73,14 +74,15 @@
 	<h2 class="font-heading text-2xl font-normal tracking-tight">{title}</h2>
 {/snippet}
 
-{#snippet detail(label: string, value: string, games: number, rate?: number | null)}
+{#snippet detail(label: string, value: string, count: string, rate?: number | null, games = 0)}
 	<div class="grid content-start gap-0.5">
 		<dt class="eyebrow text-[10px] text-muted-foreground">{label}</dt>
-		<dd class="grid tabular-nums">
+		<dd class="grid justify-items-start tabular-nums">
 			<span class="text-lg" style:color={rate === undefined ? undefined : winRateColor(rate)}
 				>{value}</span
 			>
-			<span class="text-xs text-muted-foreground">{m.games_count({ count: games })}</span>
+			<span class="text-xs text-muted-foreground">{count}</span>
+			{#if rate !== undefined}<WinRange {games} {rate} />{/if}
 		</dd>
 	</div>
 {/snippet}
@@ -186,8 +188,11 @@
 					<dl class="grid grid-cols-3 gap-2">
 						<div class="grid gap-0.5">
 							<dt class="eyebrow text-[10px] text-muted-foreground">{m.win_rate()}</dt>
-							<dd class="text-2xl tabular-nums" style:color={winRateColor(s.winRate)}>
-								{percent(s.winRate)}
+							<dd class="grid justify-items-start">
+								<span class="text-2xl tabular-nums" style:color={winRateColor(s.winRate)}
+									>{percent(s.winRate)}</span
+								>
+								<WinRange games={s.games} wins={s.wins} />
 							</dd>
 						</div>
 						<div class="grid gap-0.5">
@@ -198,19 +203,39 @@
 							<dt class="eyebrow text-[10px] text-muted-foreground">{m.wins()}</dt>
 							<dd class="text-2xl tabular-nums">{s.wins}</dd>
 						</div>
-						{@render detail(m.stars_per_game(), starsPerGame(s.starsPerGame), s.starsGames)}
+						{@render detail(
+							m.stars_per_game(),
+							starsPerGame(s.starsPerGame),
+							m.games_count({ count: s.starsGames })
+						)}
 						{@render detail(
 							m.first_win_rate(),
 							percent(s.firstWinRate),
-							s.firstGames,
-							s.firstWinRate
+							m.games_count({ count: s.firstGames }),
+							s.firstWinRate,
+							s.firstGames
 						)}
 						{@render detail(
 							m.second_win_rate(),
 							percent(s.secondWinRate),
-							s.secondGames,
-							s.secondWinRate
+							m.games_count({ count: s.secondGames }),
+							s.secondWinRate,
+							s.secondGames
 						)}
+						{#if s.hpGames}
+							{@render detail(
+								m.behind_win_rate(),
+								percent(s.behindWinRate),
+								m.games_count({ count: s.behindGames }),
+								s.behindWinRate,
+								s.behindGames
+							)}
+							{@render detail(
+								m.lead_wins(),
+								percent(s.leadWinShare),
+								m.wins_count({ count: s.leadWins })
+							)}
+						{/if}
 					</dl>
 				</div>
 			{/each}

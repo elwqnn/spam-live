@@ -2,6 +2,7 @@
 	import { percent, signed, winRateColor, type Schemas } from '#ui';
 	import RarityMark from '#ui/components/RarityMark.svelte';
 	import ToxIcon from '#ui/components/ToxIcon.svelte';
+	import WinRange from '#ui/components/WinRange.svelte';
 	import { m } from '$paraglide/messages.js';
 	import { getLocale } from '$paraglide/runtime.js';
 
@@ -12,12 +13,13 @@
 		t.boughtWinRate == null || t.skippedWinRate == null ? null : t.boughtWinRate - t.skippedWinRate;
 </script>
 
-{#snippet rate(value: number | null | undefined, games: number, color = false)}
-	<span class="grid">
-		<span style:color={color ? winRateColor(value) : undefined}>{percent(value)}</span>
+{#snippet rate(value: number | null | undefined, games: number, win = false)}
+	<span class="grid justify-items-end">
+		<span style:color={win ? winRateColor(value) : undefined}>{percent(value)}</span>
 		<span class="text-xs text-muted-foreground"
 			>{number.format(games)} {m.games_unit({ count: games })}</span
 		>
+		{#if win}<WinRange {games} rate={value} />{/if}
 	</span>
 {/snippet}
 

@@ -53,6 +53,31 @@ pub struct ToxStats {
     pub buy_rate: f64,
     pub win_rate: Option<f64>,
     pub win_score: Option<f64>,
+    #[sqlx(skip)]
+    pub turns: Vec<TurnStats>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnStats {
+    pub from: i32,
+    pub to: Option<i32>,
+    pub games: i64,
+    pub wins: i64,
+    pub win_rate: Option<f64>,
+    pub win_score: Option<f64>,
+}
+
+const TURN_CUTS: [i32; 2] = [5, 10];
+
+#[derive(FromRow)]
+struct TurnRow {
+    tox: Uuid,
+    bucket: i32,
+    games: i64,
+    wins: i64,
+    win_rate: Option<f64>,
+    win_score: Option<f64>,
 }
 
 #[derive(Serialize, ToSchema, FromRow)]
@@ -87,7 +112,9 @@ const RATES: &str = "count(*) AS games, count(*) FILTER (WHERE t.win) AS wins,
     responses((status = 200, body = CardReplayStats,
         description = "From the decoded replays of ranked human matches, not disputed, no mirror. Base: the seats \
             whose deck has the card and that have replay events; games is their count. tox: each Tox bought on \
-            this card, games = the base seats with 1 buy or more, buyRate = games / base. talents: base = the seats \
+            this card, games = the base seats with 1 buy or more, buyRate = games / base. turns: the same seats in 3 \
+            buckets by the turn of their first buy of this Tox on this card (turns 1 to 5, 6 to 10, 11 and more; \
+            to is null for the last bucket). Each seat counts in 1 bucket. An empty bucket has games 0. talents: base = the seats \
             with talent data (a replay of their own player, or a replay with the end message of the match); each \
             talent id picked on this card, pickRate = games / base. \
             name is in lang (default en). Both lists are sorted by winScore, games, descending, then id. damage: \
@@ -126,10 +153,13 @@ pub async fn card_replay(
         .fetch_one(&s.db)
         .await?;
     let damage = DamageStats { games: damage_games, done, taken };
+    let buys = format!(
+        "{base}, t AS (SELECT b.game_uid, b.seat, b.win, x.tox, min(x.turn) AS turn FROM b
+             JOIN shop_buys x ON x.game_uid = b.game_uid AND x.seat = b.seat AND x.card = $4
+             GROUP BY b.game_uid, b.seat, b.win, x.tox)"
+    );
     let mut tox: Vec<ToxStats> = sqlx::query_as(AssertSqlSafe(format!(
-        "{base}, n AS (SELECT count(*) AS n FROM b),
-         t AS (SELECT DISTINCT b.game_uid, b.seat, b.win, x.tox FROM b
-             JOIN shop_buys x ON x.game_uid = b.game_uid AND x.seat = b.seat AND x.card = $4)
+        "{buys}, n AS (SELECT count(*) AS n FROM b)
          SELECT t.tox, {RATES}, count(*)::float8 / n.n AS buy_rate
          FROM t CROSS JOIN n GROUP BY t.tox, n.n ORDER BY win_score DESC, games DESC, t.tox"
     )))
@@ -139,10 +169,33 @@ pub async fn card_replay(
     .bind(id)
     .fetch_all(&s.db)
     .await?;
+    let turns: Vec<TurnRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "{buys} SELECT t.tox, width_bucket(t.turn, $5::int[]) AS bucket, {RATES} FROM t GROUP BY 1, 2"
+    )))
+    .bind(&version)
+    .bind(stars)
+    .bind(top)
+    .bind(id)
+    .bind(TURN_CUTS.map(|c| c + 1))
+    .fetch_all(&s.db)
+    .await?;
     for t in &mut tox {
         if let Some(face) = s.catalog.tox(&t.tox.to_string(), lang) {
             (t.name, t.rarity, t.image) = (Some(face.name), face.rarity, face.image);
         }
+        t.turns = (0..=TURN_CUTS.len())
+            .map(|i| {
+                let row = turns.iter().find(|r| r.tox == t.tox && r.bucket as usize == i);
+                TurnStats {
+                    from: i.checked_sub(1).map_or(1, |p| TURN_CUTS[p] + 1),
+                    to: TURN_CUTS.get(i).copied(),
+                    games: row.map_or(0, |r| r.games),
+                    wins: row.map_or(0, |r| r.wins),
+                    win_rate: row.and_then(|r| r.win_rate),
+                    win_score: row.and_then(|r| r.win_score),
+                }
+            })
+            .collect();
     }
     let (versions, slots, talent_ids) = s.catalog.talent_slots(&id);
     let mut talents: Vec<TalentStats> = sqlx::query_as(AssertSqlSafe(format!(

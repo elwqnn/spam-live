@@ -5,6 +5,7 @@
 	import { fold, percent, winRateColor, type Card, type CardMap, type Schemas } from '#ui';
 	import { art, href, queryHref } from '$host';
 	import CardThumb from '#ui/components/CardThumb.svelte';
+	import WinRange from '#ui/components/WinRange.svelte';
 	import { Button, buttonVariants } from '#ui/components/ui/button/index.js';
 	import * as Dialog from '#ui/components/ui/dialog/index.js';
 	import { toggle } from '#ui/filter.js';
@@ -172,6 +173,7 @@
 								<span style:color={winRateColor(row.winRate)}
 									><span class="sr-only">{m.win_rate()}</span> {percent(row.winRate)}</span
 								>
+								<WinRange games={row.games} wins={row.wins} />
 								<span class="text-xs text-muted-foreground"
 									>{number.format(row.games)} {m.games_unit({ count: row.games })}</span
 								>

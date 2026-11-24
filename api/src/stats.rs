@@ -7,7 +7,7 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgPool};
+use sqlx::FromRow;
 use std::collections::BTreeMap;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
@@ -36,6 +36,13 @@ pub struct KeyDetail {
     pub first_win_rate: Option<f64>,
     pub second_games: i64,
     pub second_win_rate: Option<f64>,
+    pub hp_games: i64,
+    pub behind_games: i64,
+    pub behind_wins: i64,
+    pub behind_win_rate: Option<f64>,
+    pub behind_win_score: Option<f64>,
+    pub lead_wins: i64,
+    pub lead_win_share: Option<f64>,
 }
 
 pub(crate) const RESULTS: &str = "deck_results r LEFT JOIN game_ends g ON g.game_uid = r.game_uid AND g.seat = r.seat";
@@ -50,14 +57,53 @@ const FIRST: &str = "count(*) FILTER (WHERE g.first) AS first_games,
     count(*) FILTER (WHERE NOT g.first) AS second_games,
     win_rate(count(*) FILTER (WHERE NOT g.first), count(*) FILTER (WHERE NOT g.first AND r.win)) AS second_win_rate";
 
-pub async fn key_stats(db: &PgPool, cards: &[Uuid], version: Option<&str>) -> Result<KeyDetail, sqlx::Error> {
+const BEHIND: &str = "count(h.behind) AS hp_games, count(*) FILTER (WHERE h.behind) AS behind_games,
+    count(*) FILTER (WHERE h.behind AND r.win) AS behind_wins,
+    win_rate(count(*) FILTER (WHERE h.behind), count(*) FILTER (WHERE h.behind AND r.win)) AS behind_win_rate,
+    win_score(count(*) FILTER (WHERE h.behind), count(*) FILTER (WHERE h.behind AND r.win)) AS behind_win_score,
+    count(*) FILTER (WHERE NOT h.behind AND r.win) AS lead_wins,
+    win_rate(count(h.behind) FILTER (WHERE r.win), count(*) FILTER (WHERE NOT h.behind AND r.win)) AS lead_win_share";
+
+const HP: &str = "k AS (SELECT * FROM unnest($3::text[], $4::uuid[], $5::int8[]) AS k (app_version, card, hp)),
+    s AS (
+        SELECT m.game_uid, x.seat, sum(coalesce(e.hp, l.hp)) AS hp
+        FROM matches m
+        CROSS JOIN LATERAL (VALUES (0, m.seat0_cards), (1, m.seat1_cards)) AS x (seat, cards)
+        CROSS JOIN LATERAL unnest(x.cards) AS u (card)
+        LEFT JOIN k e ON e.card = u.card AND e.app_version = m.app_version
+        LEFT JOIN k l ON l.card = u.card AND l.app_version = $6
+        WHERE m.game_uid IN (SELECT game_uid FROM d)
+        GROUP BY m.game_uid, x.seat
+        HAVING every(coalesce(e.hp, l.hp) IS NOT NULL)
+    ),
+    h AS (
+        SELECT d.game_uid, d.seat, bool_or(a.hp * so.hp < o.hp * sa.hp) AS behind
+        FROM d
+        JOIN s sa ON sa.game_uid = d.game_uid AND sa.seat = d.seat
+        JOIN s so ON so.game_uid = d.game_uid AND so.seat = 1 - d.seat
+        JOIN hp_turns a ON a.game_uid = d.game_uid AND a.seat = d.seat
+        JOIN hp_turns o ON o.game_uid = d.game_uid AND o.seat = 1 - d.seat AND o.turn = a.turn
+        GROUP BY d.game_uid, d.seat
+    )";
+
+pub async fn key_stats(s: &AppState, cards: &[Uuid], version: Option<&str>) -> Result<KeyDetail, sqlx::Error> {
+    let (versions, ids, hp) = s.catalog.card_hp();
     sqlx::query_as(AssertSqlSafe(format!(
-        "SELECT {TOTALS}, {FIRST} FROM {RESULTS}
-         WHERE r.deck_key = array_sort($1::uuid[]) AND ($2::text IS NULL OR r.app_version = $2)"
+        "WITH d AS (
+             SELECT r.game_uid, r.seat, r.win FROM deck_results r
+             WHERE r.deck_key = array_sort($1::uuid[]) AND ($2::text IS NULL OR r.app_version = $2)
+         ), {HP}
+         SELECT {TOTALS}, {FIRST}, {BEHIND} FROM d r
+         LEFT JOIN game_ends g ON g.game_uid = r.game_uid AND g.seat = r.seat
+         LEFT JOIN h ON h.game_uid = r.game_uid AND h.seat = r.seat"
     )))
     .bind(cards)
     .bind(version)
-    .fetch_one(db)
+    .bind(&versions)
+    .bind(&ids)
+    .bind(&hp)
+    .bind(s.catalog.latest())
+    .fetch_one(&s.db)
     .await
 }
 

@@ -1461,9 +1461,23 @@ export interface components {
         };
         KeyDetail: components["schemas"]["KeyStats"] & {
             /** Format: int64 */
+            behindGames: number;
+            /** Format: double */
+            behindWinRate?: number | null;
+            /** Format: double */
+            behindWinScore?: number | null;
+            /** Format: int64 */
+            behindWins: number;
+            /** Format: int64 */
             firstGames: number;
             /** Format: double */
             firstWinRate?: number | null;
+            /** Format: int64 */
+            hpGames: number;
+            /** Format: double */
+            leadWinShare?: number | null;
+            /** Format: int64 */
+            leadWins: number;
             /** Format: int64 */
             secondGames: number;
             /** Format: double */
@@ -1768,6 +1782,7 @@ export interface components {
             rarity?: string | null;
             /** Format: uuid */
             tox: string;
+            turns: components["schemas"]["TurnStats"][];
             /** Format: double */
             winRate?: number | null;
             /** Format: double */
@@ -1788,6 +1803,20 @@ export interface components {
             games: number;
             /** Format: int32 */
             start: number;
+            /** Format: int64 */
+            wins: number;
+        };
+        TurnStats: {
+            /** Format: int32 */
+            from: number;
+            /** Format: int64 */
+            games: number;
+            /** Format: int32 */
+            to?: number | null;
+            /** Format: double */
+            winRate?: number | null;
+            /** Format: double */
+            winScore?: number | null;
             /** Format: int64 */
             wins: number;
         };
@@ -2763,7 +2792,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description myVote is 1 (up), -1 (down) or null (no vote or no login). stats: the deck key stats for the latest catalog version and for all versions. starsPerGame: the mean star change of the seats with replay end data, null at 0. firstWinRate and secondWinRate: the win rate when the deck plays first or second, from the replay end data, null at 0 games. */
+            /** @description myVote is 1 (up), -1 (down) or null (no vote or no login). stats: the deck key stats for the latest catalog version and for all versions. starsPerGame: the mean star change of the seats with replay end data, null at 0. firstWinRate and secondWinRate: the win rate when the deck plays first or second, from the replay end data, null at 0 games. hpGames: the seats whose match has HP per turn for both seats and whose cards the catalog knows. A seat is behind at the end of a turn when its HP share (HP / start HP, the sum of the catalog hp of its 4 cards for the match version, else the latest version) is lower than the share of the other seat. behindGames: the seats that were behind at the end of 1 turn or more, with behindWins, behindWinRate and behindWinScore. leadWins: the wins with HP data that were never behind; leadWinShare = leadWins / the wins with HP data, null at 0. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3996,7 +4025,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description From the decoded replays of ranked human matches, not disputed, no mirror. Base: the seats whose deck has the card and that have replay events; games is their count. tox: each Tox bought on this card, games = the base seats with 1 buy or more, buyRate = games / base. talents: base = the seats with talent data (a replay of their own player, or a replay with the end message of the match); each talent id picked on this card, pickRate = games / base. name is in lang (default en). Both lists are sorted by winScore, games, descending, then id. damage: the mean damage done and taken by this card, null at 0 games. */
+            /** @description From the decoded replays of ranked human matches, not disputed, no mirror. Base: the seats whose deck has the card and that have replay events; games is their count. tox: each Tox bought on this card, games = the base seats with 1 buy or more, buyRate = games / base. turns: the same seats in 3 buckets by the turn of their first buy of this Tox on this card (turns 1 to 5, 6 to 10, 11 and more; to is null for the last bucket). Each seat counts in 1 bucket. An empty bucket has games 0. talents: base = the seats with talent data (a replay of their own player, or a replay with the end message of the match); each talent id picked on this card, pickRate = games / base. name is in lang (default en). Both lists are sorted by winScore, games, descending, then id. damage: the mean damage done and taken by this card, null at 0 games. */
             200: {
                 headers: {
                     [name: string]: unknown;

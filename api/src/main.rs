@@ -1,7 +1,7 @@
 use std::{error::Error, path::PathBuf, time::Duration};
 
 use api::{AppState, Config, catalog};
-use sqlx::postgres::PgPoolOptions;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tokio::signal::unix::{SignalKind, signal};
 use utoipa::OpenApi;
 
@@ -71,7 +71,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let bind = env("BIND").unwrap_or_else(|| "0.0.0.0:8080".into());
 
     let catalog = catalog::Catalog::load(&catalog_dir)?;
-    let db = PgPoolOptions::new().max_connections(10).connect(&database_url).await?;
+    let options = database_url.parse::<PgConnectOptions>()?.options([("jit", "off")]);
+    let db = PgPoolOptions::new().max_connections(10).connect_with(options).await?;
     sqlx::migrate!().run(&db).await?;
 
     let config = Config {

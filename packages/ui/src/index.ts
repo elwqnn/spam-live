@@ -26,6 +26,12 @@ export const percent = (value: number | null | undefined) =>
 				value
 			);
 
+export function percentRange({ low, high }: { low: number; high: number }) {
+	const format = new Intl.NumberFormat(getLocale(), { style: 'percent', maximumFractionDigits: 0 });
+	const text = format.format(low);
+	return text === format.format(high) ? text : format.formatRange(low, high);
+}
+
 const SIGNED = Object.fromEntries(
 	locales.map((locale) => [
 		locale,
