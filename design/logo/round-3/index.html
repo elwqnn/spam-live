@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>SPAM.live logotype, round 3</title>
+<style>
+body{margin:0;padding:32px;background:#171715;color:#f2f1ea;font:14px/1.45 'IBM Plex Sans',sans-serif;width:1436px}
+h1{margin:0 0 6px;font:400 28px 'IBM Plex Serif',Georgia,serif}
+p.lead{margin:0 0 20px;color:#a3a199;max-width:1000px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);border-top:1px solid #ffffff14;border-left:1px solid #ffffff14}
+figure{margin:0;padding:20px;background:#1d1d1a;border-right:1px solid #ffffff14;border-bottom:1px solid #ffffff14;display:grid;gap:16px;align-content:start}
+figure.ref{background:#20201c}
+.big{display:flex;align-items:center;min-height:96px}
+.heads{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.head{display:flex;align-items:center;background:#171715;border:1px solid #ffffff14;padding:0 12px}
+.head.l{height:48px;gap:10px}
+.head.s{height:36px;gap:8px}
+.head.x{height:48px;gap:10px}
+.head img{display:block}
+figcaption{color:#a3a199}
+figcaption b{display:block;color:#f2f1ea;font-weight:500}
+code{font:13px 'IBM Plex Mono',monospace;color:#a3a199}
+</style>
+<h1>SPAM.live logotype, round 3</h1>
+<p class="lead">graphicore Bitmap Font by Lasse Fister (2010), SIL OFL 1.1, Reserved Font Name "graphicore Bitmap Font". Source: the folder <code>~/Documents/fonts/graphicore Bitmap Font/</code>, from graphicore.de (post "A Brute Font Attack", 2010-09-09). Families 0 to 8 change the shape of the pixel, weights change its size. The grid is 125 units per pixel: caps are 8 px, the logotype box is 12 px. So <code>h-3</code> gives 1 screen pixel per font pixel (sharp), and 24 px gives 2. <code>h-[15px]</code> is not a multiple and blurs a little. Each logotype shows: large, then 6 headers: the flat S and mark 22 at 24 px with <code>h-[15px]</code>, at 16 px with <code>h-3</code>, and at 24 px with <code>h-6</code> (sharp, 2 px per font pixel).</p>
+<main class="grid" id="words"></main>
+<script>
+const words = [
+  ['fraunces', '23 Fraunces (in the apps now)', 'Fraunces 800, SOFT 100. For comparison.', true],
+  ['30-square', '30 Square', 'Family 0, Medium. Square pixels that touch: the plain bitmap.'],
+  ['31-square-dotted', '31 Square, dotted live', 'SPAM in 0 Medium, .live in 0 Light. The small pixels of "live" give a dot-matrix signal, in place of a second color only.'],
+  ['32-dot-matrix', '32 Dot matrix', 'Family 0, Light. Small square pixels with gaps, as the dither texture. Light at header sizes.'],
+  ['33-tiles', '33 Tiles', 'Family 3, Regular. Pixels as small tiles with a gap: the hatch and grid of the layout.'],
+  ['34-halftone', '34 Halftone', 'Family 1, Regular. Round dots that touch, as the halftone shader.'],
+  ['35-solid', '35 Solid', 'Family 5, Medium. Pixels merged with stepped diagonals. The most solid at header sizes.'],
+  ['36-soft', '36 Soft', 'Family 4, Medium. Rounded merged pixels. The organic version.'],
+  ['37-bold', '37 Bold', 'Family 0, Bold. Pixels larger than the grid, so they merge: more weight next to the mark.'],
+];
+const marks = [['mark', 'flat S'], ['../round-2/22-summit-s', 'mark 22']];
+document.getElementById('words').innerHTML = words.map(([f, t, c, ref]) => `<figure class="${ref ? 'ref' : ''}">
+<div class="big"><img src="${f}.svg" height="72" alt=""></div>
+<div class="heads">${marks.map(([m]) => `<div class="head l"><img src="${m}.svg" width="24" height="24" alt=""><img src="${f}.svg" height="15" alt=""></div>`).join('')}${marks.map(([m]) => `<div class="head s"><img src="${m}.svg" width="16" height="16" alt=""><img src="${f}.svg" height="12" alt=""></div>`).join('')}${marks.map(([m]) => `<div class="head x"><img src="${m}.svg" width="24" height="24" alt=""><img src="${f}.svg" height="24" alt=""></div>`).join('')}</div>
+<figcaption><b>${t}</b>${c}</figcaption></figure>`).join('');
+</script>
+</html>
