@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>SPAM.live logotype, round 4</title>
+<style>
+body{margin:0;padding:32px;background:#171715;color:#f2f1ea;font:14px/1.45 'IBM Plex Sans',sans-serif;width:1436px}
+h1{margin:0 0 6px;font:400 28px 'IBM Plex Serif',Georgia,serif}
+h2{margin:32px 0 12px;font:400 20px 'IBM Plex Serif',Georgia,serif}
+p.lead{margin:0 0 20px;color:#a3a199;max-width:1000px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);border-top:1px solid #ffffff14;border-left:1px solid #ffffff14}
+figure{margin:0;padding:20px;background:#1d1d1a;border-right:1px solid #ffffff14;border-bottom:1px solid #ffffff14;display:grid;gap:16px;align-content:start}
+.big{display:flex;align-items:center;min-height:96px}
+.heads{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.head{display:flex;align-items:center;background:#171715;border:1px solid #ffffff14;padding:0 12px}
+.head.l{height:48px;gap:10px}
+.head.s{height:36px;gap:8px}
+.head img{display:block}
+figcaption{color:#a3a199}
+figcaption b{display:block;color:#f2f1ea;font-weight:500}
+code{font:13px 'IBM Plex Mono',monospace;color:#a3a199}
+</style>
+<h1>SPAM.live logotype, round 4: lowercase</h1>
+<p class="lead">All 9 graphicore families have real lowercase glyphs, not small caps. In lowercase, "spam.live" sits in the same 12-pixel box (9 rows above the baseline, 3 below for the "p"), so <code>h-3</code> and <code>h-6</code> stay sharp. Headers: the flat S and mark 22 at 24 px with <code>h-6</code>, and at 16 px with <code>h-3</code>. The Fraunces logotypes use the type size of the apps now (<code>h-[15px]</code> and <code>h-3</code> for the uppercase box).</p>
+<h2>Lowercase</h2>
+<main class="grid" id="lower"></main>
+<h2>For comparison: uppercase</h2>
+<main class="grid" id="upper"></main>
+<script>
+const pixel = [24, 12];
+const lower = [
+  ['40-solid', '40 Solid', 'Family 5, Medium. Stepped diagonals, solid at 12 px.', pixel],
+  ['41-square-dotted', '41 Square, dotted live', 'spam in 0 Medium, .live in 0 Light: a dot-matrix "live". Faint at 12 px.', pixel],
+  ['42-square', '42 Square', 'Family 0, Medium. The plain bitmap.', pixel],
+  ['43-bold', '43 Bold', 'Family 0, Bold. Merged pixels, the most weight at 12 px.', pixel],
+  ['44-bevel', '44 Bevel', 'Family 7, Medium. Pixels with cut corners: a little softer than 42, still sharp.', pixel],
+  ['45-soft', '45 Soft', 'Family 4, Medium. Rounded merged pixels.', pixel],
+  ['46-fraunces', '46 Fraunces, lowercase', 'Fraunces 800, SOFT 100, at the type size of 23.', [19.3, 15.4]],
+];
+const upper = [
+  ['../round-3/fraunces', '23 Fraunces (in the apps now)', 'Uppercase SPAM, h-[15px] and h-3.', [15, 12]],
+  ['../round-3/35-solid', '35 Solid (round 3 pick)', 'Family 5, Medium, uppercase SPAM.', pixel],
+];
+const marks = ['../round-3/mark', '../round-2/22-summit-s'];
+const figure = ([f, t, c, [l, s]]) => `<figure>
+<div class="big"><img src="${f}.svg" height="72" alt=""></div>
+<div class="heads">${marks.map((m) => `<div class="head l"><img src="${m}.svg" width="24" height="24" alt=""><img src="${f}.svg" style="height:${l}px" alt=""></div>`).join('')}${marks.map((m) => `<div class="head s"><img src="${m}.svg" width="16" height="16" alt=""><img src="${f}.svg" style="height:${s}px" alt=""></div>`).join('')}</div>
+<figcaption><b>${t}</b>${c}</figcaption></figure>`;
+document.getElementById('lower').innerHTML = lower.map(figure).join('');
+document.getElementById('upper').innerHTML = upper.map(figure).join('');
+</script>
+</html>
