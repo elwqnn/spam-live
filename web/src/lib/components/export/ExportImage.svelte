@@ -3,6 +3,7 @@
 	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import { Download04Icon, ImageDownloadIcon } from '@hugeicons/core-free-icons';
 	import Dialog from '@spam-live/ui/components/Dialog.svelte';
+	import Logo from '@spam-live/ui/components/Logo.svelte';
 	import Switch from '@spam-live/ui/components/Switch.svelte';
 	import { Button, type ButtonVariant } from '@spam-live/ui/components/ui/button/index.js';
 	import { frame, render } from '@spam-live/ui/components/feedback/capture.js';
@@ -72,9 +73,7 @@
 		<div class="min-h-0 flex-1">{@render children(size)}</div>
 		<div class="flex items-end gap-[48px]">
 			{#if credit}<p class="text-[28px] leading-tight text-muted-foreground">{credit}</p>{/if}
-			<span class="ml-auto text-[48px] leading-none font-semibold tracking-wide"
-				>SPAM<span class="text-muted-foreground">.live</span></span
-			>
+			<Logo text class="ml-auto h-[48px]" />
 		</div>
 	</div>
 {/snippet}
