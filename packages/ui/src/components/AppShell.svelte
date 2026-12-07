@@ -120,7 +120,7 @@
 		<a
 			href={href(home)}
 			class="flex items-center gap-2 px-3 text-sm font-semibold tracking-wide outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-			><Logo class="size-4" /><span>SPAM<span class="text-muted-foreground">.live</span></span></a
+			><Logo class="size-4" /><Logo text class="h-3" /></a
 		>
 	</header>
 {/if}

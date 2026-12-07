@@ -35,9 +35,7 @@
 >
 	<div class="flex items-center gap-2 px-3">
 		<Logo class="size-4" />
-		<span class="text-sm font-semibold tracking-wide"
-			>SPAM<span class="text-muted-foreground">.live</span></span
-		>
+		<Logo text class="h-3" />
 		{#if version}<span class="text-xs text-muted-foreground tabular-nums">{version}</span>{/if}
 	</div>
 	{#if !mac}
