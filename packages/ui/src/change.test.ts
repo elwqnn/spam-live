@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatChange, winRateColor } from './change';
+import { formatChange, movers, winRateColor } from './change';
 
 describe('formatChange', () => {
 	it('shows the points with 1 decimal', () => {
@@ -52,5 +52,26 @@ describe('winRateColor', () => {
 	it('gives no color for no value', () => {
 		expect(winRateColor(null)).toBeUndefined();
 		expect(winRateColor(undefined)).toBeUndefined();
+	});
+});
+
+describe('movers', () => {
+	const stat = (id: string, winRateChange: number | null) => ({ id, winRateChange });
+	const ids = (list: { id: string }[]) => list.map((s) => s.id);
+	const stats = [
+		stat('a', 0.02),
+		stat('b', -0.1),
+		stat('c', null),
+		stat('d', 0.2),
+		stat('e', 0),
+		stat('f', -0.3),
+		stat('g', 0.1)
+	];
+
+	it('gives the largest changes first, and no card without a change', () => {
+		const { rising, falling } = movers(stats);
+		expect(ids(rising)).toEqual(['d', 'g', 'a']);
+		expect(ids(falling)).toEqual(['f', 'b']);
+		expect(movers([stat('c', null)])).toEqual({ rising: [], falling: [] });
 	});
 });

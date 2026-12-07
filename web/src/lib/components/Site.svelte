@@ -18,6 +18,7 @@
 	import Keys from '@spam-live/ui/components/Keys.svelte';
 	import Logo from '@spam-live/ui/components/Logo.svelte';
 	import { Button } from '@spam-live/ui/components/ui/button/index.js';
+	import { forget } from '@spam-live/ui/workspace.svelte.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, locales } from '#lib/paraglide/runtime.js';
 
@@ -33,6 +34,7 @@
 
 	async function logout() {
 		await writes.logout().catch(() => undefined);
+		forget();
 		location.reload();
 	}
 </script>

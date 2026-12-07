@@ -9,6 +9,8 @@ import {
 	read,
 	refreshPin,
 	tabList,
+	tabOf,
+	tabPath,
 	togglePin,
 	write,
 	type Pin,
@@ -160,5 +162,30 @@ describe('storage', () => {
 		vi.stubGlobal('localStorage', store(items));
 		write('pins', [pin(2)]);
 		expect(read('pins', pinList, [])).toEqual([pin(2)]);
+	});
+});
+
+describe('tabOf', () => {
+	const deck = { id: 7, name: 'Nightfall', cards: ['a', 'b'] };
+	const card = { id: 'c', name: null };
+
+	it('makes the tab of the kind', () => {
+		expect(tabOf('deck', { deck, card })).toEqual({
+			kind: 'deck',
+			id: '7',
+			name: 'Nightfall',
+			card: 'a'
+		});
+		expect(tabOf('card', { deck, card })).toEqual({ kind: 'card', id: 'c', name: 'c' });
+	});
+
+	it('gives nothing without the kind or its data', () => {
+		expect(tabOf(null, { deck })).toBeNull();
+		expect(tabOf('card', { deck })).toBeNull();
+	});
+
+	it('has the path of its page', () => {
+		expect(tabPath({ kind: 'deck', id: '7', name: '' })).toBe('/decks/7');
+		expect(tabPath({ kind: 'card', id: 'c', name: '' })).toBe('/cards/c');
 	});
 });

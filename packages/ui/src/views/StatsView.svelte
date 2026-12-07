@@ -3,20 +3,17 @@
 	import { page } from '$app/state';
 	import { queryHref, type PageData } from '$host';
 	import FilterMenu from '#ui/components/FilterMenu.svelte';
-	import TitleRow from '#ui/components/TitleRow.svelte';
 	import VersionSelect from '#ui/components/VersionSelect.svelte';
+	import Bench from '#ui/components/workbench/Stats.svelte';
 	import type { Filter } from '#ui/filter.js';
+	import { layout } from '#ui/bench.svelte.js';
 	import { RANK_TOPS, STAR_BRACKETS, starLabel } from '#ui/stars.js';
 	import { buttonVariants } from '#ui/components/ui/button/index.js';
 	import { m } from '$paraglide/messages.js';
 	import Counters from './stats/Counters.svelte';
 	import Duos from './stats/Duos.svelte';
 	import History from './stats/History.svelte';
-	import MetaMap from './stats/MetaMap.svelte';
-	import Overview from './stats/Overview.svelte';
 	import Pace from './stats/Pace.svelte';
-	import Strength from './stats/Strength.svelte';
-	import Tiers from './stats/Tiers.svelte';
 	import Tox from './stats/Tox.svelte';
 	import type { statsData } from './data.js';
 
@@ -64,14 +61,7 @@
 	<title>{label} · {m.stats_title()} · {m.site_name()}</title>
 </svelte:head>
 
-<TitleRow class="grid gap-1 row">
-	<h1 class="font-heading text-3xl font-normal tracking-tight sm:text-4xl">
-		{m.stats_title()}
-	</h1>
-	<p class="text-sm text-muted-foreground">{m.stats_intro()}</p>
-</TitleRow>
-
-<div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-(--gutter) py-3">
+{#snippet nav()}
 	<nav aria-label={m.stats_tabs()} class="flex flex-wrap gap-1">
 		{#each tabs as [key, name] (key)}
 			<a
@@ -81,32 +71,32 @@
 			>
 		{/each}
 	</nav>
-	<div class="ml-auto">
-		{#if data.tab === 'trends'}
-			<span class="text-sm text-muted-foreground">{m.all_versions()}</span>
-		{:else}
-			<div role="group" aria-label={m.filters()} class="flex flex-wrap items-center gap-2">
-				<VersionSelect versions={data.versions} />
-				<FilterMenu filter={stars} selected={data.minStars?.toString() ?? null} />
-				<FilterMenu filter={tops} selected={data.maxRank?.toString() ?? null} />
-			</div>
-		{/if}
-	</div>
-</div>
+{/snippet}
 
-{#if data.tab === 'meta' && data.overview}
-	<Overview data={data.overview} />
-	<Tiers data={data.stats} {catalog} {exportImage} />
-	<MetaMap data={data.stats} {catalog} />
-	<Strength data={data.stats} {catalog} />
-{:else if data.tab === 'counters'}
-	<Counters data={data.counters} against={data.against} cards={data.cards} {catalog} />
-{:else if data.tab === 'duos'}
-	<Duos data={data.duos} stats={data.stats} {catalog} />
-{:else if data.tab === 'tox' && data.tox}
-	<Tox data={data.tox} />
-{:else if data.tab === 'length' && data.pace}
-	<Pace data={data.pace} {catalog} />
-{:else if data.tab === 'trends' && data.history}
-	<History data={data.history} />
-{/if}
+{#snippet filters()}
+	{#if data.tab === 'trends'}
+		<span class="text-sm text-muted-foreground">{m.all_versions()}</span>
+	{:else}
+		<div role="group" aria-label={m.filters()} class="flex flex-wrap items-center gap-2">
+			<VersionSelect versions={data.versions} />
+			<FilterMenu filter={stars} selected={data.minStars?.toString() ?? null} />
+			<FilterMenu filter={tops} selected={data.maxRank?.toString() ?? null} />
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet body()}
+	{#if data.tab === 'counters'}
+		<Counters data={data.counters} against={data.against} cards={data.cards} {catalog} />
+	{:else if data.tab === 'duos'}
+		<Duos data={data.duos} stats={data.stats} {catalog} />
+	{:else if data.tab === 'tox' && data.tox}
+		<Tox data={data.tox} />
+	{:else if data.tab === 'length' && data.pace}
+		<Pace data={data.pace} {catalog} />
+	{:else if data.tab === 'trends' && data.history}
+		<History data={data.history} />
+	{/if}
+{/snippet}
+
+<Bench {data} look={layout()} {catalog} {exportImage} tabs={nav} {filters} {body} />

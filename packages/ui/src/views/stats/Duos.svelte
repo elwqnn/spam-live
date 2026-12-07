@@ -16,7 +16,11 @@
 	const rates = $derived(new Map(stats.map((s) => [s.card, s.winRate])));
 	const podium = $derived(data.slice(0, 3));
 	const ladder = $derived(data.slice(3));
-	const ORDER = ['lg:order-2', 'lg:order-1', 'lg:order-3'];
+	const ORDER = [
+		'lg:order-2 @max-5xl/main:order-none',
+		'lg:order-1 @max-5xl/main:order-none',
+		'lg:order-3 @max-5xl/main:order-none'
+	];
 	const STEPS = ['lg:min-h-56', 'lg:min-h-44', 'lg:min-h-36'];
 
 	const name = (id: string) => catalog.get(id)?.name ?? id.slice(0, 8);
@@ -123,7 +127,9 @@
 		<p class="text-sm text-muted-foreground">{m.duos_text()}</p>
 	</div>
 	{#if data.length}
-		<ol class="grid gap-x-6 gap-y-12 px-(--gutter) pt-8 lg:grid-cols-3 lg:items-end">
+		<ol
+			class="grid gap-x-6 gap-y-12 px-(--gutter) pt-8 lg:grid-cols-3 lg:items-end @max-5xl/main:grid-cols-1"
+		>
 			{#each podium as duo, i (duo.cards.join())}
 				{@const [a, b] = duo.cards}
 				<li class={['grid gap-8', ORDER[i]]}>

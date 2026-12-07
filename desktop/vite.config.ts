@@ -16,7 +16,7 @@ function commit() {
 	}
 }
 
-process.env.VITE_SITE_URL = (process.env.SPAM_SITE_URL || 'http://localhost:5173').replace(
+process.env.VITE_SITE_URL = (process.env.SPAM_SITE_URL || 'http://localhost:15173').replace(
 	/\/+$/,
 	''
 );

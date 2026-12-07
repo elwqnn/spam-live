@@ -124,7 +124,7 @@
 			value={page.url.searchParams.get('q') ?? ''}
 		/>
 	</form>
-	<div class="min-w-0 flex-1">
+	<div class="min-w-0 flex-1 @max-2xl/main:basis-full">
 		<FilterBar {filters} {reset}>
 			{#snippet actions()}
 				<FilterMenu filter={sorts} {reset} />
@@ -135,7 +135,7 @@
 
 {#if data.decks.length}
 	<div>
-		<ul bind:this={list} class="cells grid sm:grid-cols-2 lg:grid-cols-3">
+		<ul bind:this={list} class="cells grid sm:grid-cols-2 lg:grid-cols-3 @max-4xl/main:grid-cols-2">
 			{#each data.decks as deck, i (deck.id)}
 				<DeckTile
 					{deck}

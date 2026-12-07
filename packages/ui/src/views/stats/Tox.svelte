@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { percent, signed, winRateColor, type Schemas } from '#ui';
+	import { percent, points, winRateColor, type Schemas } from '#ui';
 	import RarityMark from '#ui/components/RarityMark.svelte';
 	import ToxIcon from '#ui/components/ToxIcon.svelte';
 	import WinRange from '#ui/components/WinRange.svelte';
@@ -82,7 +82,7 @@
 									'px-2 py-2 text-right',
 									diff != null && diff > 0 && 'text-up',
 									diff != null && diff < 0 && 'text-down'
-								]}>{diff == null ? '—' : m.points({ value: signed(diff * 100) })}</td
+								]}>{diff == null ? '—' : points(diff)}</td
 							>
 							<td class="py-2 pr-(--gutter) pl-2 text-right">{@render rate(t.banRate, t.banned)}</td
 							>

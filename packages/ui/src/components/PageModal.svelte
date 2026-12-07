@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { Button } from '#ui/components/ui/button/index.js';
 	import * as Dialog from '#ui/components/ui/dialog/index.js';
+	import { docked, pick } from '#ui/bench.svelte.js';
 	import { modalKind, pageUrl, routeId, type Modal } from '#ui/modal.js';
 	import { m } from '$paraglide/messages.js';
 	import { close as closePreview } from './CardPreview.svelte';
@@ -51,6 +52,13 @@
 		const url = new URL(a.getAttribute('href') ?? '', location.href);
 		const kind = modalKind(url.pathname);
 		if (url.origin !== location.origin || !kind) return;
+		if (docked()) {
+			const inside = a.closest('main, [data-bench-pane]') && !a.closest('[data-go]');
+			if (!inside || url.pathname === page.url.pathname) return;
+			e.preventDefault();
+			pick(url.href);
+			return;
+		}
 		const here = pageUrl();
 		if (url.pathname + url.search === here.pathname + here.search) {
 			if (!modal || !url.hash) return;
@@ -78,6 +86,15 @@
 	$effect(() => {
 		const current = page.data && untrack(() => modal);
 		if (current) refresh(current);
+	});
+
+	$effect(() => {
+		const current = docked() && modal;
+		if (!current) return;
+		untrack(() => {
+			back();
+			pick(current.href);
+		});
 	});
 
 	$effect.pre(() => {
@@ -123,7 +140,7 @@
 		</div>
 		{#if view}
 			{#key view.href}
-				<div class="rows flex flex-col" {@attach show(view.href)}>
+				<div class="@container/main rows flex flex-col" {@attach show(view.href)}>
 					{@render children(view)}
 				</div>
 			{/key}

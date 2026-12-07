@@ -45,6 +45,8 @@ const SIGNED = Object.fromEntries(
 
 export const signed = (value: number) => SIGNED[getLocale()].format(value);
 
+export const points = (change: number) => m.points({ value: signed(change * 100) });
+
 export const entryName = (entry: { id: string; name?: string | null }) => entry.name ?? entry.id;
 
 export const STEAM_STORE = 'https://store.steampowered.com/app/2902720/';
@@ -57,7 +59,7 @@ export const formatDate = (iso: string) =>
 	);
 
 export { fold, glossaryAnchor } from './description.js';
-export { formatChange, winRateColor } from './change.js';
+export { formatChange, movers, winRateColor } from './change.js';
 export { cn } from 'cn';
 
 export type WithoutChild<T> = T extends { child?: unknown } ? Omit<T, 'child'> : T;

@@ -47,6 +47,7 @@
 		catalog,
 		keywords,
 		vote,
+		top,
 		exportImage
 	}: {
 		card: CardDetail;
@@ -58,6 +59,7 @@
 		catalog: ReadonlyMap<string, Schemas['CardBase']>;
 		keywords: Schemas['Term'][];
 		vote: Writes['vote'];
+		top?: Snippet;
 		exportImage?: Snippet;
 	} = $props();
 
@@ -165,7 +167,7 @@
 			<ul class="divide-y border bg-card text-sm">
 				{#each rows as row (row.id)}
 					<li class="grid gap-2 px-3 py-2">
-						<div class="flex items-center gap-3">
+						<div class="flex items-center gap-3 @max-2xl/main:flex-wrap">
 							{#if row.tox}
 								<ToxIcon id={row.tox.tox} image={row.tox.image} class="size-8" />
 							{/if}
@@ -173,7 +175,9 @@
 								<span class="truncate">{row.name}</span>
 								{#if row.tox?.rarity}<RarityMark rarity={row.tox.rarity} />{/if}
 							</span>
-							<dl class="flex shrink-0 items-center gap-x-5 text-[13px] tabular-nums">
+							<dl
+								class="flex shrink-0 items-center gap-x-5 text-[13px] tabular-nums @max-2xl/main:shrink @max-2xl/main:flex-wrap"
+							>
 								<div class="grid gap-0.5 text-right">
 									<dt class="eyebrow text-[10px] text-muted-foreground">{rateLabel}</dt>
 									<dd>{percent(row.rate)}</dd>
@@ -195,7 +199,9 @@
 						</div>
 						{#if row.tox}
 							<p class="sr-only">{m.buy_turns()}</p>
-							<dl class="grid grid-cols-3 gap-2 pl-11 text-[13px] tabular-nums">
+							<dl
+								class="grid grid-cols-3 gap-2 pl-11 text-[13px] tabular-nums @max-sm/main:grid-cols-1"
+							>
 								{#each row.tox.turns as t (t.from)}
 									<div class="grid content-start gap-0.5">
 										<dt class="eyebrow text-[10px] text-muted-foreground">
@@ -230,119 +236,125 @@
 {/snippet}
 
 <article class="rows">
-	<TitleRow class="grid gap-6 row sm:grid-cols-[18rem_minmax(0,1fr)] md:gap-10">
-		<div class="grid w-full max-w-72 content-start gap-3">
-			<CardZoom {card} />
-			{#if card.artist}
-				<ArtistCredit artist={card.artist} />
-			{/if}
-		</div>
-		<div class="grid min-w-0 content-start gap-6 sm:content-between">
-			<div class="grid gap-3">
-				<a
-					class="eyebrow text-muted-foreground transition-colors hover:text-foreground"
-					href={href('/cards')}
-					><HugeiconsIcon
-						icon={ArrowLeft02Icon}
-						aria-hidden="true"
-						class="inline size-[1em] align-[-0.125em]"
-					/>
-					{m.all_cards()}</a
-				>
-				<h1 class="font-heading text-3xl font-normal tracking-tight sm:text-4xl">
-					{card.name ?? card.id}
-				</h1>
-				<CardBadgeStack>
-					<CardBadge type="element" value={card.element} />
-					<CardBadge type="rarity" value={card.rarity} />
-					<CardBadge type="hp" value={card.hp} />
-					<CardBadge type="income" label={m.gold_income()} value={card.goldIncome} />
-				</CardBadgeStack>
-				<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-					<span class="eyebrow text-muted-foreground">{m.resistances()}</span>
-					<CardBadgeStack>
-						{#each resistances as [element, value] (element)}
-							{@const text = percent(value / 100)}
-							<CardBadge
-								type="element"
-								value={element}
-								display="compact"
-								box
-								label={m.resistance({ element: ELEMENTS[element]?.() ?? element, value: text })}
-								><span class="tabular-nums" aria-hidden="true">{text}</span></CardBadge
-							>
-						{/each}
-					</CardBadgeStack>
-				</div>
+	{#if top}
+		{@render top()}
+	{:else}
+		<TitleRow class="grid gap-6 row sm:grid-cols-[18rem_minmax(0,1fr)] md:gap-10">
+			<div class="grid w-full max-w-72 content-start gap-3">
+				<CardZoom {card} />
+				{#if card.artist}
+					<ArtistCredit artist={card.artist} />
+				{/if}
 			</div>
-
-			<section class="grid gap-3">
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-						{@render heading(m.stats())}
-						{#if stats?.tier}
-							<a
-								class="flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
-								href={tierHref}><TierBadge tier={stats.tier} /> {m.tiers_title()}</a
-							>
-						{/if}
-					</div>
-					<div class="flex flex-wrap items-center gap-2">
-						{@render exportImage?.()}
-						<TrendMenu />
-						<VersionSelect {versions} />
+			<div class="grid min-w-0 content-start gap-6 sm:content-between">
+				<div class="grid gap-3">
+					<a
+						class="eyebrow text-muted-foreground transition-colors hover:text-foreground"
+						href={href('/cards')}
+						><HugeiconsIcon
+							icon={ArrowLeft02Icon}
+							aria-hidden="true"
+							class="inline size-[1em] align-[-0.125em]"
+						/>
+						{m.all_cards()}</a
+					>
+					<h1 class="font-heading text-3xl font-normal tracking-tight sm:text-4xl">
+						{card.name ?? card.id}
+					</h1>
+					<CardBadgeStack>
+						<CardBadge type="element" value={card.element} />
+						<CardBadge type="rarity" value={card.rarity} />
+						<CardBadge type="hp" value={card.hp} />
+						<CardBadge type="income" label={m.gold_income()} value={card.goldIncome} />
+					</CardBadgeStack>
+					<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+						<span class="eyebrow text-muted-foreground">{m.resistances()}</span>
+						<CardBadgeStack>
+							{#each resistances as [element, value] (element)}
+								{@const text = percent(value / 100)}
+								<CardBadge
+									type="element"
+									value={element}
+									display="compact"
+									box
+									label={m.resistance({ element: ELEMENTS[element]?.() ?? element, value: text })}
+									><span class="tabular-nums" aria-hidden="true">{text}</span></CardBadge
+								>
+							{/each}
+						</CardBadgeStack>
 					</div>
 				</div>
-				<div class="border bg-card">
-					<dl class="cells grid grid-cols-3">
-						{@render stat(m.play_rate(), percent(stats?.playRate), stats?.playRateChange)}
-						{@render stat(m.games(), stats?.games ?? 0)}
-						{@render stat(
-							m.win_rate(),
-							percent(stats?.winRate),
-							stats?.winRateChange,
-							true,
-							stats ?? undefined
-						)}
-					</dl>
+
+				<section class="grid gap-3">
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+							{@render heading(m.stats())}
+							{#if stats?.tier}
+								<a
+									class="flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+									href={tierHref}><TierBadge tier={stats.tier} /> {m.tiers_title()}</a
+								>
+							{/if}
+						</div>
+						<div class="flex flex-wrap items-center gap-2">
+							{@render exportImage?.()}
+							<TrendMenu />
+							<VersionSelect {versions} />
+						</div>
+					</div>
+					<div class="border bg-card">
+						<dl class="cells grid grid-cols-3">
+							{@render stat(m.play_rate(), percent(stats?.playRate), stats?.playRateChange)}
+							{@render stat(m.games(), stats?.games ?? 0)}
+							{@render stat(
+								m.win_rate(),
+								percent(stats?.winRate),
+								stats?.winRateChange,
+								true,
+								stats ?? undefined
+							)}
+						</dl>
+					</div>
+				</section>
+			</div>
+		</TitleRow>
+
+		{#if decks.length}
+			<section>
+				<div class="flex flex-wrap items-end justify-between gap-2 section-head">
+					{@render heading(m.decks_with_card())}
+					<a
+						class="eyebrow text-muted-foreground transition-colors hover:text-foreground"
+						href={href(`/decks?card=${card.id}`)}
+						>{m.decks_with_card_all()}
+						<HugeiconsIcon
+							icon={ArrowRight02Icon}
+							aria-hidden="true"
+							class="inline size-[1em] align-[-0.125em]"
+						/></a
+					>
+				</div>
+				<div>
+					<ul
+						class="cells grid sm:grid-cols-2 lg:grid-cols-3 @max-4xl/main:grid-cols-2 @max-lg/main:grid-cols-1"
+					>
+						{#each decks as deck (deck.id)}
+							<DeckTile {deck} {catalog} {vote} />
+						{/each}
+					</ul>
 				</div>
 			</section>
-		</div>
-	</TitleRow>
+		{/if}
 
-	{#if decks.length}
-		<section>
-			<div class="flex flex-wrap items-end justify-between gap-2 section-head">
-				{@render heading(m.decks_with_card())}
-				<a
-					class="eyebrow text-muted-foreground transition-colors hover:text-foreground"
-					href={href(`/decks?card=${card.id}`)}
-					>{m.decks_with_card_all()}
-					<HugeiconsIcon
-						icon={ArrowRight02Icon}
-						aria-hidden="true"
-						class="inline size-[1em] align-[-0.125em]"
-					/></a
-				>
+		<section class="grid gap-3 row">
+			{@render heading(m.card_matchups_title())}
+			<div class="grid gap-3 lg:grid-cols-2 lg:gap-6 @max-3xl/main:grid-cols-1">
+				{@render matchupList(m.strong_against(), matchups.strong)}
+				{@render matchupList(m.weak_against(), matchups.weak)}
 			</div>
-			<div>
-				<ul class="cells grid sm:grid-cols-2 lg:grid-cols-3">
-					{#each decks as deck (deck.id)}
-						<DeckTile {deck} {catalog} {vote} />
-					{/each}
-				</ul>
-			</div>
+			<p class="text-xs text-muted-foreground">{m.card_matchups_text()}</p>
 		</section>
 	{/if}
-
-	<section class="grid gap-3 row">
-		{@render heading(m.card_matchups_title())}
-		<div class="grid gap-3 lg:grid-cols-2 lg:gap-6">
-			{@render matchupList(m.strong_against(), matchups.strong)}
-			{@render matchupList(m.weak_against(), matchups.weak)}
-		</div>
-		<p class="text-xs text-muted-foreground">{m.card_matchups_text()}</p>
-	</section>
 
 	<section class="grid gap-3 row">
 		{@render heading(m.replay_title())}
@@ -360,7 +372,7 @@
 					)}
 				</dl>
 			</div>
-			<div class="grid gap-3 xl:grid-cols-2 xl:gap-6">
+			<div class="grid gap-3 xl:grid-cols-2 xl:gap-6 @max-6xl/main:grid-cols-1">
 				{@render replayList(m.tox(), m.buy_rate(), toxRows)}
 				{@render replayList(m.talents(), m.pick_rate(), talentRows)}
 			</div>
@@ -370,7 +382,7 @@
 		{/if}
 	</section>
 
-	<section class="grid gap-6 row lg:grid-cols-2">
+	<section class="grid gap-6 row lg:grid-cols-2 @max-2xl/main:grid-cols-1">
 		<div class="grid content-start gap-6">
 			<section class="grid gap-2">
 				{@render label(m.abilities())}

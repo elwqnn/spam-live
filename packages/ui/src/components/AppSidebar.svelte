@@ -11,14 +11,13 @@
 		ArrowDown01Icon,
 		BookOpen01Icon,
 		Cancel01Icon,
-		CancelCircleIcon,
 		Cards01Icon,
-		CheckmarkCircle02Icon,
+		CloudIcon,
+		CloudOffIcon,
 		DashboardSquare01Icon,
 		FileEditIcon,
 		Layers01Icon,
 		Message01Icon,
-		MinusSignCircleIcon,
 		PinOffIcon,
 		Search01Icon,
 		Settings01Icon
@@ -30,21 +29,25 @@
 	import AccountMenu from '#ui/components/AccountMenu.svelte';
 	import CardAvatar from '#ui/components/dashboard/CardAvatar.svelte';
 	import Logo from '#ui/components/Logo.svelte';
+	import Material from '#ui/components/Material.svelte';
 	import Time from '#ui/components/Time.svelte';
 	import { Button } from '#ui/components/ui/button/index.js';
 	import * as Sidebar from '#ui/components/ui/sidebar/index.js';
 	import * as Tooltip from '#ui/components/ui/tooltip/index.js';
+	import { bench, type Layout } from '#ui/bench.svelte.js';
 	import { pageUrl, routeId } from '#ui/modal.js';
 	import type { Writes } from '#ui/writes.js';
 	import {
 		closeRecent,
+		forget,
 		movePin,
 		toggleSection,
 		unpin,
 		visit,
 		workspace
 	} from '#ui/workspace.svelte.js';
-	import type { Tab } from '#ui/workspace.js';
+	import { tabOf, tabPath, type Tab } from '#ui/workspace.js';
+	import { RESULTS } from '#ui/results.js';
 	import { m } from '$paraglide/messages.js';
 
 	let {
@@ -54,11 +57,12 @@
 		writes,
 		mac,
 		single,
-		logo = true,
+		logo,
 		status,
 		refresh,
 		account,
 		actions,
+		look,
 		onsearch,
 		onfeedback
 	}: {
@@ -68,11 +72,12 @@
 		writes: Writes;
 		mac: boolean;
 		single: boolean;
-		logo?: boolean;
+		logo: boolean;
 		status?: { live: boolean; label: string; href: string };
 		refresh?: string | number;
 		account?: Snippet<[Record<string, unknown>]>;
 		actions?: Snippet;
+		look: Layout;
 		onsearch: () => void;
 		onfeedback: () => void;
 	} = $props();
@@ -83,16 +88,22 @@
 		['/cards', m.nav_cards, Cards01Icon],
 		['/stats', m.nav_stats, Analytics01Icon]
 	] as const;
-	const RESULTS = {
-		win: { label: m.result_win, icon: CheckmarkCircle02Icon, tone: 'text-up' },
-		loss: { label: m.result_loss, icon: CancelCircleIcon, tone: 'text-down' },
-		draw: { label: m.result_draw, icon: MinusSignCircleIcon, tone: 'text-muted-foreground' }
-	};
 	const KINDS: Record<string, Tab['kind']> = { '/decks/[id]': 'deck', '/cards/[id]': 'card' };
 	const EASE = 'ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none';
 	const ITEM = 'group/menu-item relative';
-	const muted = 'text-muted-foreground aria-[current=page]:text-foreground';
-	const inset = `${muted} focus-visible:ring-inset`;
+	const SKINS = {
+		sheet: { group: '', label: 'eyebrow', item: '' },
+		editor: {
+			group: 'border-t px-1 py-1.5',
+			label: 'h-7 text-(length:--dense) font-normal',
+			item: 'h-6.5 gap-2 rounded-xs px-2 text-(length:--dense)'
+		}
+	};
+
+	const skin = $derived(SKINS[look]);
+	const framed = $derived(look === 'editor');
+	const muted = $derived(['text-muted-foreground aria-[current=page]:text-foreground', skin.item]);
+	const inset = $derived([muted, 'focus-visible:ring-inset']);
 
 	const sidebar = Sidebar.useSidebar();
 	const map = $derived(new Map(cards.map((c) => [c.id, c])));
@@ -100,19 +111,11 @@
 	const active = $derived(NAV.find(([path]) => current(path))?.[0]);
 	const opened = $derived.by(() => {
 		const modal = page.state.modal;
-		const kind = modal?.kind ?? KINDS[routeId()];
-		const data = (modal?.data ?? page.data) as {
-			deck?: Schemas['DeckDetail'];
-			card?: Schemas['CardDetail'];
-		};
-		if (kind === 'deck' && data.deck)
-			return {
-				tab: { kind, id: String(data.deck.id), name: data.deck.name, card: data.deck.cards[0] },
-				deck: data.deck
-			};
-		if (kind === 'card' && data.card)
-			return { tab: { kind, id: data.card.id, name: data.card.name ?? data.card.id } };
-		return null;
+		const data = modal?.data ?? page.data;
+		const tab = tabOf(modal?.kind ?? KINDS[routeId()], data);
+		return (
+			tab && { tab, deck: tab.kind === 'deck' ? (data.deck as Schemas['DeckDetail']) : undefined }
+		);
 	});
 	const openedKey = $derived(
 		opened ? `${opened.tab.kind}:${opened.tab.id}:${opened.tab.name}` : ''
@@ -121,7 +124,6 @@
 
 	let nav = $state<HTMLElement>();
 	let mark = $state<{ y: number; h: number } | null>(null);
-	let last = $state<Schemas['MyMatch'] | null>(null);
 	let dragging = $state<number | null>(null);
 	let over = $state<number | null>(null);
 
@@ -137,6 +139,8 @@
 	}
 
 	const here = (path: string) => (at === href(path) ? 'page' : undefined);
+
+	const apart = $derived(look === 'sheet' && !here(home));
 
 	$effect(() => {
 		void pageUrl().href;
@@ -175,7 +179,7 @@
 
 	$effect(() => {
 		if (!lastKey) {
-			last = null;
+			bench.last = null;
 			return;
 		}
 		let stale = false;
@@ -183,7 +187,7 @@
 			.GET('/api/me/matches', { params: { query: { limit: 1 } } })
 			.then(
 				(r) => {
-					if (!stale && r.data) last = r.data[0] ?? null;
+					if (!stale && r.data) bench.last = r.data[0] ?? null;
 				},
 				() => undefined
 			);
@@ -193,7 +197,7 @@
 	});
 
 	async function logout() {
-		await writes.logout().catch(() => undefined);
+		await writes.logout().then(forget, () => undefined);
 		await goto(href(home), { invalidateAll: true });
 	}
 
@@ -217,7 +221,11 @@
 
 {#snippet avatar(id: string, className = '')}
 	<span aria-hidden="true" class={['flex flex-none', className]}
-		><CardAvatar {id} card={map.get(id)} class="pointer-events-none -m-0.5 size-5" /></span
+		><CardAvatar
+			{id}
+			card={map.get(id)}
+			class={skin ? 'pointer-events-none size-5 border' : 'pointer-events-none -m-0.5 size-5'}
+		/></span
 	>
 {/snippet}
 
@@ -245,9 +253,13 @@
 
 {#snippet section(key: string, label: string, body: Snippet)}
 	{@const shut = workspace.closed.includes(key) && sidebar.state !== 'collapsed'}
-	<Sidebar.Group class="py-1">
+	<Sidebar.Group class={['py-1', skin.group]}>
 		<Sidebar.GroupLabel
-			class="w-full cursor-pointer gap-1 group-data-[collapsible=icon]:invisible hover:text-sidebar-foreground"
+			class={[
+				'w-full cursor-pointer gap-1 group-data-[collapsible=icon]:invisible hover:text-sidebar-foreground',
+				framed && 'px-2 text-muted-foreground',
+				skin.label
+			]}
 		>
 			{#snippet child({ props })}
 				<button
@@ -274,7 +286,7 @@
 			]}
 		>
 			<Sidebar.GroupContent class="min-h-0 overflow-hidden">
-				<Sidebar.Menu>{@render body()}</Sidebar.Menu>
+				<Sidebar.Menu class="gap-0">{@render body()}</Sidebar.Menu>
 			</Sidebar.GroupContent>
 		</div>
 	</Sidebar.Group>
@@ -316,7 +328,7 @@
 			ondrop={(e) => drop(e, i)}
 			ondragend={() => (dragging = over = null)}
 		>
-			<Sidebar.MenuButton tooltipContent={pin.name} class={['h-auto py-1.5', inset]}>
+			<Sidebar.MenuButton tooltipContent={pin.name} class={[!skin && 'h-auto py-1.5', inset]}>
 				{#snippet child({ props })}
 					<a
 						{...props}
@@ -324,25 +336,30 @@
 						aria-current={here(`/decks/${pin.id}`)}
 						aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
 						data-pin={pin.id}
+						title={skin && pin.name}
 						onkeydown={(e) => shift(e, i)}
 					>
 						{#if pin.cards[0]}{@render avatar(
 								pin.cards[0],
-								'hidden group-data-[collapsible=icon]:flex'
+								skin ? '' : 'hidden group-data-[collapsible=icon]:flex'
 							)}{:else}<HugeiconsIcon
 								icon={Layers01Icon}
 								aria-hidden="true"
-								class="hidden group-data-[collapsible=icon]:block"
+								class={skin ? '' : 'hidden group-data-[collapsible=icon]:block'}
 							/>{/if}
-						<span class="grid min-w-0 flex-1 gap-1 group-data-[collapsible=icon]:sr-only">
-							<span class="flex min-w-0 items-center gap-2">
-								<span class="truncate">{pin.name}</span>
-								<span class="ml-auto text-xs tabular-nums" style:color={winRateColor(pin.winRate)}
-									><span class="sr-only">{m.win_rate()}</span> {percent(pin.winRate)}</span
-								>
+						{#if skin}
+							<span>{pin.name}</span>
+						{:else}
+							<span class="grid min-w-0 flex-1 gap-1 group-data-[collapsible=icon]:sr-only">
+								<span class="flex min-w-0 items-center gap-2">
+									<span class="truncate">{pin.name}</span>
+									<span class="ml-auto text-xs tabular-nums" style:color={winRateColor(pin.winRate)}
+										><span class="sr-only">{m.win_rate()}</span> {percent(pin.winRate)}</span
+									>
+								</span>
+								{@render cardRow(pin.cards, 'size-5')}
 							</span>
-							{@render cardRow(pin.cards, 'size-5')}
-						</span>
+						{/if}
 					</a>
 				{/snippet}
 			</Sidebar.MenuButton>
@@ -359,7 +376,7 @@
 {#snippet recent()}
 	{#each workspace.tabs as tab (`${tab.kind}:${tab.id}`)}
 		{@const name = (tab.kind === 'card' && map.get(tab.id)?.name) || tab.name}
-		{@const path = `/${tab.kind}s/${tab.id}`}
+		{@const path = tabPath(tab)}
 		{@const icon = tab.kind === 'card' ? tab.id : tab.card}
 		<li
 			data-slot="sidebar-menu-item"
@@ -370,7 +387,7 @@
 		>
 			<Sidebar.MenuButton tooltipContent={name} isActive={!!here(path)} class={inset}>
 				{#snippet child({ props })}
-					<a {...props} href={href(path)} aria-current={here(path)}
+					<a {...props} href={href(path)} aria-current={here(path)} title={skin && name}
 						>{#if icon}{@render avatar(icon)}{:else}<HugeiconsIcon
 								icon={Layers01Icon}
 								aria-hidden="true"
@@ -428,85 +445,104 @@
 
 <Sidebar.Root
 	collapsible="icon"
-	class="top-(--head) h-[calc(100dvh-var(--head))] [view-transition-name:site-header]"
+	class={[
+		'top-(--head) h-[calc(100dvh-var(--head))] [view-transition-name:site-header]',
+		framed && 'h-[calc(100dvh-var(--head)-var(--foot))]'
+	]}
 >
-	<Sidebar.Header>
-		{#if logo}
-			<a
-				href={href(home)}
-				class="flex items-center gap-2.5 px-2 pt-3 pb-1 text-[17px] font-semibold tracking-wide group-data-[collapsible=icon]:px-1"
-				><Logo class="size-6 flex-none" /><span
-					class="truncate group-data-[collapsible=icon]:sr-only"
-					>SPAM<span class="text-muted-foreground">.live</span></span
-				></a
-			>
-		{/if}
-		<div class="flex items-center gap-1 group-data-[collapsible=icon]:flex-col-reverse">
-			<div
-				class="grid min-w-0 flex-1 group-data-[collapsible=icon]:hidden [&>button]:justify-start [&>button_kbd]:ml-auto"
-			>
-				<Button
-					variant="ghost"
-					size="sm"
-					class="bg-muted text-muted-foreground hover:border-transparent"
-					onclick={onsearch}
+	{#if !framed}
+		<Sidebar.Header>
+			{#if logo}
+				<a
+					href={href(home)}
+					class="flex items-center gap-2.5 px-2 pt-3 pb-1 text-[17px] font-semibold tracking-wide group-data-[collapsible=icon]:px-1"
+					><Logo class="size-6 flex-none" /><span
+						class="truncate group-data-[collapsible=icon]:sr-only"
+						>SPAM<span class="text-muted-foreground">.live</span></span
+					></a
+				>
+			{/if}
+			<div class="flex items-center gap-1 group-data-[collapsible=icon]:flex-col-reverse">
+				<div
+					class="grid min-w-0 flex-1 group-data-[collapsible=icon]:hidden [&>button]:justify-start [&>button_kbd]:ml-auto"
+				>
+					<Button
+						variant="ghost"
+						size="sm"
+						class="bg-muted text-muted-foreground hover:border-transparent"
+						onclick={onsearch}
+						aria-haspopup="dialog"
+						aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
+					>
+						<HugeiconsIcon icon={Search01Icon} />
+						{m.palette_open()}
+						<kbd aria-hidden="true" class="key-hint">{mac ? 'Cmd' : 'Ctrl'} K</kbd>
+					</Button>
+				</div>
+				<Sidebar.MenuButton
+					tooltipContent={m.palette_open()}
+					class={['hidden group-data-[collapsible=icon]:flex', muted]}
 					aria-haspopup="dialog"
 					aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
+					onclick={onsearch}
+					><HugeiconsIcon icon={Search01Icon} aria-hidden="true" /><span>{m.palette_open()}</span
+					></Sidebar.MenuButton
 				>
-					<HugeiconsIcon icon={Search01Icon} />
-					{m.palette_open()}
-					<kbd aria-hidden="true" class="key-hint">{mac ? 'Cmd' : 'Ctrl'} K</kbd>
-				</Button>
+				<Tooltip.Root>
+					<Tooltip.Trigger>
+						{#snippet child({ props })}
+							<Sidebar.Trigger
+								{...props}
+								aria-keyshortcuts={mac ? 'Meta+B' : 'Control+B'}
+								class="flex-none text-muted-foreground hover:text-foreground"
+							/>
+						{/snippet}
+					</Tooltip.Trigger>
+					<Tooltip.Content side="right" class="flex items-center gap-2"
+						>{m.sidebar_toggle()}<kbd class="key-hint">{mac ? 'Cmd' : 'Ctrl'} B</kbd
+						></Tooltip.Content
+					>
+				</Tooltip.Root>
 			</div>
-			<Sidebar.MenuButton
-				tooltipContent={m.palette_open()}
-				class={['hidden group-data-[collapsible=icon]:flex', muted]}
-				aria-haspopup="dialog"
-				aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
-				onclick={onsearch}
-				><HugeiconsIcon icon={Search01Icon} aria-hidden="true" /><span>{m.palette_open()}</span
-				></Sidebar.MenuButton
-			>
-			<Tooltip.Root>
-				<Tooltip.Trigger>
-					{#snippet child({ props })}
-						<Sidebar.Trigger
-							{...props}
-							aria-keyshortcuts={mac ? 'Meta+B' : 'Control+B'}
-							class="flex-none text-muted-foreground hover:text-foreground"
-						/>
-					{/snippet}
-				</Tooltip.Trigger>
-				<Tooltip.Content side="right" class="flex items-center gap-2"
-					>{m.sidebar_toggle()}<kbd class="key-hint">{mac ? 'Cmd' : 'Ctrl'} B</kbd></Tooltip.Content
-				>
-			</Tooltip.Root>
-		</div>
-	</Sidebar.Header>
+		</Sidebar.Header>
+	{/if}
 
-	<Sidebar.Content class="group-data-[collapsible=icon]:overflow-y-auto">
-		<Sidebar.Group>
+	<Sidebar.Content class={['group-data-[collapsible=icon]:overflow-y-auto', framed && 'gap-0']}>
+		<Sidebar.Group class={look === 'editor' ? 'px-1 py-1.5' : undefined}>
 			<nav class="relative" bind:this={nav}>
 				{#if mark}
 					<span
 						aria-hidden="true"
 						class={[
 							'absolute inset-x-0 top-0 rounded-sm bg-sidebar-accent transition-[transform,height,opacity] duration-[200ms,200ms,150ms]',
+							'isolate overflow-hidden',
+							look === 'editor' && 'rounded-none border-l-2 border-l-primary',
 							EASE,
 							active ? 'opacity-100' : 'opacity-0'
 						]}
 						style:transform={`translateY(${mark.y}px)`}
 						style:height={`${mark.h}px`}
-					></span>
+						><Material
+							fixed
+							kind="contour"
+							palette={['fire']}
+							flat="left"
+							zone={-0.05}
+							levels={72}
+							cell={0}
+							seed={5}
+							class="opacity-50"
+						/></span
+					>
 				{/if}
-				<Sidebar.Menu>
+				<Sidebar.Menu class={look === 'editor' ? 'gap-0' : undefined}>
 					{#each NAV as [path, label, icon] (path)}
 						<Sidebar.MenuItem>
 							<Sidebar.MenuButton
 								tooltipContent={label()}
 								class={[
-									muted,
-									'h-8 hover:bg-sidebar-accent/60 aria-[current=page]:hover:bg-transparent'
+									'h-8 hover:bg-sidebar-accent/60 aria-[current=page]:hover:bg-transparent',
+									muted
 								]}
 							>
 								{#snippet child({ props })}
@@ -526,8 +562,15 @@
 		{#if me}{@render section('drafts', m.sidebar_drafts(), mine)}{/if}
 	</Sidebar.Content>
 
-	<Sidebar.Footer class="border-t">
-		<Sidebar.Menu>
+	<Sidebar.Footer
+		class={[
+			'border-t',
+			framed && 'gap-0 p-0',
+			look === 'editor' &&
+				'[&_[data-sidebar=menu-button]]:h-6.5 [&_[data-sidebar=menu-button]]:px-2 [&_[data-sidebar=menu-button]]:text-(length:--dense)'
+		]}
+	>
+		<Sidebar.Menu class={[framed && 'gap-0 px-1 py-1.5']}>
 			{@render link('/glossary', m.nav_glossary(), BookOpen01Icon)}
 			<Sidebar.MenuItem>
 				<Sidebar.MenuButton
@@ -548,18 +591,38 @@
 			{@render actions?.()}
 		</Sidebar.Menu>
 		{#if me}
-			<div class="flex min-w-0 items-center gap-2.5 px-1 pt-1 group-data-[collapsible=icon]:px-0">
+			<div
+				class={[
+					'flex min-w-0 items-center gap-2.5 px-1 pt-1 group-data-[collapsible=icon]:px-0',
+					'[&_.absolute]:hidden [&_.size-8]:size-6',
+					framed && 'h-11 border-t px-3 pt-0 group-data-[collapsible=icon]:justify-center',
+					look === 'editor' && 'h-9'
+				]}
+			>
 				<AccountMenu {me} {logout} {status} children={account} />
-				<span class="truncate text-sm group-data-[collapsible=icon]:hidden" data-private
-					>{me.displayName}</span
+				<span
+					class={['truncate group-data-[collapsible=icon]:hidden', look !== 'editor' && 'text-sm']}
+					data-private>{me.displayName}</span
 				>
+				{#if status}
+					<HugeiconsIcon
+						icon={CloudIcon}
+						altIcon={CloudOffIcon}
+						showAlt={!status.live}
+						aria-hidden="true"
+						class={[
+							'ml-auto size-4 flex-none group-data-[collapsible=icon]:hidden',
+							status.live ? 'text-up' : 'text-destructive'
+						].join(' ')}
+					/>
+				{/if}
 			</div>
-			{#if last}
-				{@const match = last}
+			{#if bench.last && apart}
+				{@const match = bench.last}
 				{@const result = RESULTS[match.result]}
 				<Sidebar.Menu>
 					<Sidebar.MenuItem>
-						<Sidebar.MenuButton class={['h-auto py-1.5', muted]}>
+						<Sidebar.MenuButton class={[muted, 'h-auto py-1.5']}>
 							{#snippet tooltipContent()}
 								<p>{m.sidebar_last_match()}: {result.label()}</p>
 								<p class="mb-1 text-muted-foreground">{formatDate(match.startUtc)}</p>
@@ -575,7 +638,7 @@
 										><span class="flex min-w-0 items-center gap-2 text-xs"
 											><span class="truncate">{m.sidebar_last_match()}</span><span
 												class="font-medium text-foreground">{result.label()}</span
-											><Time iso={match.startUtc} class="ml-auto flex-none" /></span
+											><Time iso={match.startUtc} relative class="ml-auto flex-none" /></span
 										>{@render cardRow(match.myCards, 'size-4')}</span
 									></a
 								>

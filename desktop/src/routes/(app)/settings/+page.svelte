@@ -5,9 +5,11 @@
 	import { invoke } from '@tauri-apps/api/core';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
+	import DisplaySetting from '@spam-live/ui/components/DisplaySetting.svelte';
 	import Switch from '@spam-live/ui/components/Switch.svelte';
 	import TitleRow from '@spam-live/ui/components/TitleRow.svelte';
 	import MeView from '@spam-live/ui/views/MeView.svelte';
+	import { forget } from '@spam-live/ui/workspace.svelte.js';
 	import { Badge } from '@spam-live/ui/components/ui/badge/index.js';
 	import { Button } from '@spam-live/ui/components/ui/button/index.js';
 	import { Checkbox } from '@spam-live/ui/components/ui/checkbox/index.js';
@@ -140,8 +142,10 @@
 						<div class="flex flex-wrap items-center gap-3">
 							<p class="flex-1 text-sm">{m.desktop_account_linked()}</p>
 							{#if !data.account}
-								<Button variant="outline" size="sm" onclick={() => run('unlink')}
-									>{m.logout()}</Button
+								<Button
+									variant="outline"
+									size="sm"
+									onclick={async () => (await run('unlink')) && forget()}>{m.logout()}</Button
 								>
 							{/if}
 						</div>
@@ -262,6 +266,8 @@
 						/>
 					</section>
 				{/if}
+
+				<DisplaySetting />
 
 				<section class="flex flex-wrap items-center gap-3">
 					<h2 id="language" class="flex-1 text-sm">{m.language()}</h2>

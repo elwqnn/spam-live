@@ -31,6 +31,17 @@ export function restore() {
 	workspace.closed = read('sections', nameList, []);
 }
 
+export function forget() {
+	workspace.pins = [];
+	workspace.tabs = [];
+	try {
+		localStorage.removeItem('pins');
+		localStorage.removeItem('recent');
+	} catch {
+		return;
+	}
+}
+
 function setPins(pins: Pin[]) {
 	if (pins === workspace.pins) return;
 	workspace.pins = pins;

@@ -68,7 +68,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     {
         return Err(format!("CORS_ORIGINS has an invalid origin: {bad}").into());
     }
-    let bind = env("BIND").unwrap_or_else(|| "0.0.0.0:8080".into());
+    let bind = env("BIND").unwrap_or_else(|| "0.0.0.0:18080".into());
 
     let catalog = catalog::Catalog::load(&catalog_dir)?;
     let options = database_url.parse::<PgConnectOptions>()?.options([("jit", "off")]);

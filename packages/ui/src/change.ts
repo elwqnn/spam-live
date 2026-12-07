@@ -19,3 +19,12 @@ export function winRateColor(winRate: number | null | undefined) {
 	const weight = Math.round(Math.min(1, Math.abs(winRate - 0.5) / 0.1) * 100);
 	return `color-mix(in oklab, var(${winRate > 0.5 ? '--up' : '--down'}) ${weight}%, var(--foreground))`;
 }
+
+export function movers<T extends { winRateChange?: number | null }>(stats: T[]) {
+	const change = (s: T) => s.winRateChange ?? 0;
+	const order = [...stats].sort((a, b) => change(b) - change(a));
+	return {
+		rising: order.filter((s) => change(s) > 0),
+		falling: order.filter((s) => change(s) < 0).reverse()
+	};
+}
