@@ -6,7 +6,7 @@ image := "ghcr.io/elwqnn/spam-live"
 game_data := home_directory() / ".local/share/Steam/steamapps/common/SPAM/SPAM_Data"
 
 export DATABASE_URL := env("DATABASE_URL", "postgres://spam:spam@127.0.0.1:" + db_port + "/spam")
-export PUBLIC_URL := env("PUBLIC_URL", "http://localhost:5173")
+export PUBLIC_URL := env("PUBLIC_URL", "http://localhost:15173")
 export CATALOG_DIR := env("CATALOG_DIR", justfile_directory() / "catalog")
 export CORS_ORIGINS := env("CORS_ORIGINS", "http://localhost:1420")
 
@@ -38,12 +38,12 @@ db-stop:
     docker stop {{container}}
 
 [group('dev')]
-[doc('Run the API on port 8080.')]
+[doc('Run the API on port 18080.')]
 api: db
     cd api && cargo run
 
 [group('dev')]
-[doc('Run the website on port 5173.')]
+[doc('Run the website on port 15173.')]
 web:
     cd web && bun run dev
 
@@ -55,7 +55,7 @@ art data=game_data:
 [group('dev')]
 [doc('Run the desktop app against the local website.')]
 desktop:
-    cd desktop && SPAM_SITE_URL="${SPAM_SITE_URL:-http://localhost:5173}" bun tauri dev
+    cd desktop && SPAM_SITE_URL="${SPAM_SITE_URL:-http://localhost:15173}" bun tauri dev
 
 [group('dev')]
 [doc('Create a local login and print its session cookie. Pass "admin" for an admin login.')]

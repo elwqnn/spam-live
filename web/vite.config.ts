@@ -26,7 +26,9 @@ export default defineConfig({
 		}
 	},
 	server: {
-		proxy: { '/api': process.env.API_URL ?? 'http://localhost:8080' }
+		port: 15173,
+		strictPort: true,
+		proxy: { '/api': process.env.API_URL ?? 'http://localhost:18080' }
 	},
 	test: {
 		expect: { requireAssertions: true },

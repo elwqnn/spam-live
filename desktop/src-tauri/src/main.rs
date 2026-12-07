@@ -39,7 +39,7 @@ use uploader::{Api, Fail, RETRY, Report, Uploader};
 
 const SITE: &str = match option_env!("SPAM_SITE_URL") {
     Some(url) => url,
-    None => "http://localhost:5173",
+    None => "http://localhost:15173",
 };
 const RELEASES: &str = "https://github.com/elwqnn/spam-live/releases/latest";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
