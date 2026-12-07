@@ -456,10 +456,10 @@
 				<a
 					href={href(home)}
 					class="flex items-center gap-2.5 px-2 pt-3 pb-1 text-[17px] font-semibold tracking-wide group-data-[collapsible=icon]:px-1"
-					><Logo class="size-6 flex-none" /><span
-						class="truncate group-data-[collapsible=icon]:sr-only"
-						>SPAM<span class="text-muted-foreground">.live</span></span
-					></a
+					><Logo class="size-6 flex-none" /><Logo
+						text
+						class="h-[15px] group-data-[collapsible=icon]:sr-only"
+					/></a
 				>
 			{/if}
 			<div class="flex items-center gap-1 group-data-[collapsible=icon]:flex-col-reverse">

@@ -48,7 +48,7 @@
 		class="head mx-auto flex w-full max-w-300 flex-wrap items-center gap-x-8 gap-y-3 px-(--gutter) py-4 [view-transition-name:site-header] sm:py-5 lg:border-x"
 	>
 		<a href={href('/')} class="flex items-center gap-2.5 text-[17px] font-semibold tracking-wide"
-			><Logo class="size-6" /><span>SPAM<span class="text-muted-foreground">.live</span></span></a
+			><Logo class="size-6" /><Logo text class="h-[15px]" /></a
 		>
 		<div class="ml-auto flex min-w-0 flex-wrap items-center gap-3">
 			<Button variant="ghost" size="sm" href={href(home)}>{m.nav_open_app()}</Button>
