@@ -125,6 +125,7 @@ export async function render(node: Node, options: Options, wait = 300) {
 		...options,
 		timeout: wait,
 		autoDestruct: true,
+		features: { restoreScrollPosition: true },
 		onCreateForeignObjectSvg: () => {
 			context.drawImageCount = Math.min(context.drawImageCount, REDRAWS);
 		}

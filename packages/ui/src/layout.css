@@ -305,6 +305,53 @@
 	@apply px-(--gutter) py-8;
 }
 
+@utility crosses {
+	position: relative;
+	&::before,
+	&::after {
+		--cross: color-mix(in oklab, var(--foreground) 30%, transparent);
+		content: '';
+		position: absolute;
+		top: -5px;
+		left: -5px;
+		z-index: 1;
+		width: 9px;
+		height: 9px;
+		background:
+			linear-gradient(var(--cross), var(--cross)) center / 1px 100% no-repeat,
+			linear-gradient(var(--cross), var(--cross)) center / 100% 1px no-repeat;
+		pointer-events: none;
+	}
+	&::after {
+		right: -5px;
+		left: auto;
+	}
+}
+
+@utility plate {
+	border-width: 1px;
+	background-color: var(--background);
+}
+
+@utility dense-head {
+	@apply flex items-center gap-3 border-b bg-card px-3;
+	height: 1.75rem;
+	font-size: inherit;
+	& > h2,
+	& > h3 {
+		font-weight: 500;
+	}
+	& > span {
+		font-size: 0.75rem;
+		color: var(--muted-foreground);
+	}
+}
+
+@utility list-head {
+	@apply flex items-center gap-3 border-b px-4 eyebrow text-muted-foreground;
+	height: 2.25rem;
+}
+
 @utility hatch {
 	background: repeating-linear-gradient(-45deg, var(--border) 0 1px, transparent 1px 7px);
 }
@@ -406,6 +453,31 @@
 
 ::view-transition-old(site-header) {
 	display: none;
+}
+
+[data-bench] {
+	& [data-slot='button']:not([class*='border-transparent']) {
+		box-shadow: inset 0 -2px var(--border);
+	}
+	& [data-slot='button'].bg-primary {
+		box-shadow: inset 0 -2px color-mix(in oklab, var(--background) 22%, transparent);
+	}
+	&[data-drag] [data-slot='sidebar-container'],
+	&[data-drag] [data-slot='sidebar-gap'] {
+		transition-property: none;
+	}
+}
+
+:root:has([data-bench]) .rounded-full {
+	border-radius: var(--radius-xs, 2px);
+}
+
+[data-bench='editor'] {
+	--font-sans: 'IBM Plex Mono', ui-monospace, monospace;
+	font-family: var(--font-sans);
+	& [class*='tracking-[.06em]'] {
+		font-family: 'IBM Plex Sans Variable', ui-sans-serif, system-ui, sans-serif;
+	}
 }
 
 @layer base {

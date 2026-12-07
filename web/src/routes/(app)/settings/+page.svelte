@@ -3,6 +3,7 @@
 	import { Download04Icon } from '@hugeicons/core-free-icons';
 	import { page } from '$app/state';
 	import { href, languageHref, loginHref, saveLanguage, writes } from '#lib';
+	import DisplaySetting from '@spam-live/ui/components/DisplaySetting.svelte';
 	import TitleRow from '@spam-live/ui/components/TitleRow.svelte';
 	import { Button } from '@spam-live/ui/components/ui/button/index.js';
 	import MeView from '@spam-live/ui/views/MeView.svelte';
@@ -33,6 +34,8 @@
 			</section>
 
 			<div class="grid content-start gap-6 row">
+				<DisplaySetting />
+
 				<section class="flex flex-wrap items-center gap-3">
 					<h2 id="language" class="flex-1 text-sm">{m.language()}</h2>
 					<div

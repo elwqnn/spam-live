@@ -17,6 +17,7 @@
 			kind="deck"
 			slug={slug(data.deck.name, String(data.deck.id))}
 			credit={credit(data.cards.map((c) => c?.artist?.name))}
+			variant="default"
 		>
 			{#snippet children(size)}<DeckImage deck={data.deck} cards={data.cards} {size} />{/snippet}
 		</ExportImage>

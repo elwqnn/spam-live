@@ -4,7 +4,7 @@
 	import { Download04Icon, ImageDownloadIcon } from '@hugeicons/core-free-icons';
 	import Dialog from '@spam-live/ui/components/Dialog.svelte';
 	import Switch from '@spam-live/ui/components/Switch.svelte';
-	import { Button } from '@spam-live/ui/components/ui/button/index.js';
+	import { Button, type ButtonVariant } from '@spam-live/ui/components/ui/button/index.js';
 	import { frame, render } from '@spam-live/ui/components/feedback/capture.js';
 	import { hydrated } from '@spam-live/ui/ready.svelte.js';
 	import { SIZES, fileName, type Size } from '#lib/export.js';
@@ -14,8 +14,15 @@
 		kind,
 		slug,
 		credit,
+		variant = 'outline',
 		children
-	}: { kind: string; slug: string; credit?: string; children: Snippet<[Size]> } = $props();
+	}: {
+		kind: string;
+		slug: string;
+		credit?: string;
+		variant?: ButtonVariant;
+		children: Snippet<[Size]>;
+	} = $props();
 
 	const ID = $derived(`export-${kind}`);
 	const LABELS = { wide: m.export_wide, vertical: m.export_vertical, square: m.export_square };
@@ -73,7 +80,7 @@
 {/snippet}
 
 <Button
-	variant="outline"
+	{variant}
 	size="sm"
 	aria-haspopup="dialog"
 	onclick={() => (shown = open = true)}

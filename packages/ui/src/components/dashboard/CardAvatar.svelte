@@ -1,10 +1,14 @@
 <script lang="ts">
-	import { cn, type Card } from '#ui';
+	import { cn, type Schemas } from '#ui';
 	import { art } from '$host';
 	import { cardPreview } from '#ui/components/CardPreview.svelte';
 	import { m } from '$paraglide/messages.js';
 
-	let { id, card, class: className }: { id: string; card?: Card; class?: string } = $props();
+	let {
+		id,
+		card,
+		class: className
+	}: { id: string; card?: Schemas['CardBase']; class?: string } = $props();
 </script>
 
 {#if card}

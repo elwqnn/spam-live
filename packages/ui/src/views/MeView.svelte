@@ -16,6 +16,7 @@
 	import { m } from '$paraglide/messages.js';
 	import { hydrated } from '#ui/ready.svelte.js';
 	import { submit, type Writes } from '#ui/writes.js';
+	import { forget } from '#ui/workspace.svelte.js';
 	import type { meData } from './data.js';
 
 	type Full = Awaited<ReturnType<typeof meData>>;
@@ -26,7 +27,10 @@
 	let form = $state<{ key: string; error: string | null } | null>(null);
 	const done = (key: string) => (error: string | null) => (form = { key, error });
 	afterNavigate(() => (form = null));
-	const leave = () => goto(href(home), { invalidateAll: true });
+	const leave = () => {
+		forget();
+		return goto(href(home), { invalidateAll: true });
+	};
 	const js = hydrated();
 
 	const me = $derived(data.me);

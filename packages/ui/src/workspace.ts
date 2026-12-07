@@ -44,6 +44,16 @@ function unique<T>(list: T[], key: (item: T) => string) {
 
 export const tabKey = (tab: Tab) => `${tab.kind}:${tab.id}`;
 
+export const tabPath = (tab: Tab) => `/${tab.kind}s/${tab.id}`;
+
+export function tabOf(kind: Tab['kind'] | null | undefined, data: object): Tab | null {
+	const { deck, card } = data as { deck?: Schemas['Deck']; card?: Schemas['CardBase'] };
+	if (kind === 'deck' && deck)
+		return { kind, id: String(deck.id), name: deck.name, card: deck.cards[0] };
+	if (kind === 'card' && card) return { kind, id: card.id, name: card.name ?? card.id };
+	return null;
+}
+
 export const pinList = (value: unknown) =>
 	Array.isArray(value) ? unique(value.filter(isPin), (p) => String(p.id)) : null;
 

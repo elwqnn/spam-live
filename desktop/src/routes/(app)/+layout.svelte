@@ -92,6 +92,22 @@
 		}
 	}
 
+	function storedAdvanced() {
+		try {
+			return localStorage.getItem('advanced') === 'true';
+		} catch {
+			return false;
+		}
+	}
+
+	function setAdvanced(on: boolean) {
+		try {
+			localStorage.setItem('advanced', String(on));
+		} catch {
+			return;
+		}
+	}
+
 	function restart() {
 		invoke('restart').catch(() => goto(settings));
 	}
@@ -211,6 +227,8 @@
 			{writes}
 			bind:open
 			onOpenChange={setOpen}
+			advanced={storedAdvanced()}
+			onAdvancedChange={setAdvanced}
 			logo={!tauri}
 			{status}
 			refresh={uploader.status?.last?.at}
@@ -219,6 +237,14 @@
 			onfeedback={() => feedback?.open()}
 			onlanguage={setLocale}
 		>
+			{#snippet pane(modal)}
+				{@const params = { id: modal.href.split('/').at(-1) ?? '' }}
+				{#if modal.kind === 'card'}
+					<CardPage data={modal.data as CardData} {params} />
+				{:else}
+					<DeckPage data={modal.data as DeckData} {params} />
+				{/if}
+			{/snippet}
 			{@render children()}
 		</AppShell>
 		<FeedbackDialog bind:this={feedback} me={data.me} post={writes.feedback} />
