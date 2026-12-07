@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>SPAM.live logo, round 2</title>
+<style>
+body{margin:0;padding:32px;background:#171715;color:#f2f1ea;font:14px/1.45 'IBM Plex Sans',sans-serif;width:1436px}
+h1{margin:0 0 6px;font:400 28px 'IBM Plex Serif',Georgia,serif}
+h2{margin:36px 0 12px;font:400 20px 'IBM Plex Serif',Georgia,serif}
+p.lead{margin:0 0 20px;color:#a3a199;max-width:900px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid #ffffff14;border-left:1px solid #ffffff14}
+figure{margin:0;padding:20px;background:#1d1d1a;border-right:1px solid #ffffff14;border-bottom:1px solid #ffffff14;display:grid;gap:14px;align-content:start}
+figure.wide{grid-column:span 2}
+.big{display:flex;align-items:center;gap:20px;min-height:144px}
+.sizes{display:flex;align-items:flex-end;gap:14px;color:#a3a199;font-size:12px}
+.sizes i{font-style:normal;margin-left:6px}
+.lockup{display:flex;align-items:center;gap:10px}
+figcaption{color:#a3a199}
+figcaption b{display:block;color:#f2f1ea;font-weight:500}
+table{border-collapse:collapse;width:100%;background:#1d1d1a}
+td,th{border:1px solid #ffffff14;padding:10px 14px;text-align:left;vertical-align:top}
+th{font-weight:500;color:#a3a199}
+code{font:13px 'IBM Plex Mono',monospace;color:#a3a199}
+</style>
+<h1>SPAM.live logo, round 2</h1>
+<p class="lead">This round follows 05 Contour. Each mark comes from a shader of the app: <code>contour</code> (relief lines), <code>dither</code> (Bayer pixels) or both. Each textured mark has a flat version for 16 px. The logotypes try 5 display fonts with an OFL license.</p>
+<h2>Marks</h2>
+<main class="grid" id="marks"></main>
+<h2>Logotypes</h2>
+<main class="grid" id="words"></main>
+<h2>Display fonts</h2>
+<table>
+<tr><th>Font</th><th>License</th><th>Source</th><th>Fit</th></tr>
+<tr><td>Fraunces (opsz 144, wght 800, SOFT 100)</td><td>SIL OFL 1.1</td><td>Undercase Type. fonts.google.com/specimen/Fraunces, github.com/undercasetype/Fraunces</td><td>Organic and soft. It balances the straight layout. Variable: 1 file for logo and headings.</td></tr>
+<tr><td>VG5000</td><td>SIL OFL 1.1 (in the font file)</td><td>Justin Bihan, Velvetyne. velvetyne.fr/fonts/vg5000</td><td>Pixel notches in clean curves. It links the dither texture to a readable text face.</td></tr>
+<tr><td>Departure Mono</td><td>SIL OFL 1.1</td><td>Helena Zhang. departuremono.com, github.com/rektdeckard/departure-mono</td><td>True pixel grid (50 units per pixel). Sharp at 11 px and its multiples. Only 1 weight.</td></tr>
+<tr><td>Funnel Display (wght 800)</td><td>SIL OFL 1.1</td><td>NORD ID, Kristian Möller. fonts.google.com/specimen/Funnel+Display, github.com/Dicotype/Funnel</td><td>Grotesque with ink traps. Technical, a little quirky.</td></tr>
+<tr><td>Syne (wght 800)</td><td>SIL OFL 1.1</td><td>Bonjour Monde, Lucas Descroix. fonts.google.com/specimen/Syne</td><td>Very wide at 800. Strong shape, but no link with the textures.</td></tr>
+</table>
+<script>
+const marks = [
+  ['16-relief-s', true, '25-departure', '16 Relief S', 'The S is the summit of a relief. The contour lines follow its shape and get more organic far from it.'],
+  ['17-contour-card', true, '23-fraunces', '17 Contour card', 'A cream card cut from the relief. The same lines continue on the card in dark ink. The summit is terra.'],
+  ['18-dither-field', true, '24-vg5000', '18 Dither field', 'The dither shader of the app (plum, terra, straw) with a cream S cut out of it. Flat version: plum tile.'],
+  ['19-dissolve-s', true, '26-funnel', '19 Dissolve S', 'A Funnel Display S on a 32 px grid. Its base dissolves into Bayer dither, terra then plum.'],
+  ['20-pixel-s', false, '25-departure', '20 Pixel S', 'A Departure Mono S on a 16 px grid with a terra shadow. Native at 16 px: no flat version needed.'],
+  ['21-hypsometric', true, '23-fraunces', '21 Map', 'A relief map: dithered bands get denser and warmer with height, plum to straw, under the contour lines.'],
+  ['22-summit-s', true, '23-fraunces', '22 Summit S', '16 Relief S, but the S is dithered terra and straw: contour and dither in 1 mark.'],
+];
+const words = [
+  ['23-fraunces', '23 Fraunces', 'Fraunces 800, SOFT 100. Organic serif, warm against the straight layout.'],
+  ['24-vg5000', '24 VG5000', 'VG5000. Clean curves with pixel notches.'],
+  ['25-departure', '25 Departure Mono', 'Departure Mono. A real pixel font, the type of the dither texture.'],
+  ['26-funnel', '26 Funnel Display', 'Funnel Display 800. Ink traps, technical.'],
+  ['27-syne', '27 Syne', 'Syne 800. Very wide.'],
+  ['28-engraved', '28 Engraved', 'Fraunces SPAM, cream, with the relief lines cut into the letters, as the cream contour button. For hero and promo sizes.'],
+  ['29-pixel-wordmark', '29 Pixel shadow', 'Departure Mono on a 4 px grid with the terra pixel shadow of 20. Pairs with 20 Pixel S.'],
+];
+const img = (src, size, h) => `<img src="${src}.svg" ${h ? `height="${size}"` : `width="${size}" height="${size}"`} alt="">`;
+document.getElementById('marks').innerHTML = marks.map(([f, flat, w, t, c]) => `<figure>
+<div class="big">${img(f, 144)}</div>
+<div class="sizes">${img(f, 64)}${img(f, 32)}${img(f, 16)}${flat ? `<i>flat</i>${img(f + '-flat', 32)}${img(f + '-flat', 16)}` : ''}</div>
+<div class="lockup">${img(flat ? f + '-flat' : f, 24)}${img(w, 30, true)}</div>
+<figcaption><b>${t}</b>${c}</figcaption></figure>`).join('');
+document.getElementById('words').innerHTML = words.map(([f, t, c]) => `<figure class="wide">
+<div class="big">${img(f, 96, true)}</div>
+<div class="sizes">${img(f, 40, true)}${img(f, 24, true)}</div>
+<figcaption><b>${t}</b>${c}</figcaption></figure>`).join('');
+</script>
+</html>
