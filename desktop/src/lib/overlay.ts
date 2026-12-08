@@ -9,6 +9,7 @@ export type Options = { enabled: boolean; obs: boolean; blocks: Blocks };
 export type Row = {
 	id: string;
 	name: string | null;
+	rarity: string | null;
 	image: string | null;
 	games: number;
 	rate: number;
@@ -42,13 +43,13 @@ export type OverlayState = {
 export type Choice = { cards: Card[]; name: string | null; current: boolean };
 
 export const BLOCKS: Block[] = ['deck', 'draft', 'shop', 'recap', 'session'];
-export const DECK_BLOCKS: Block[] = ['deck', 'draft', 'shop'];
+const DECK_BLOCKS: Block[] = ['deck', 'draft', 'shop'];
 
 const PHASES: Record<Phase, Block[]> = {
 	hidden: [],
 	launched: ['deck', 'session'],
-	draft: ['draft'],
-	shop: ['shop'],
+	draft: ['draft', 'session'],
+	shop: ['shop', 'session'],
 	recap: ['recap', 'session']
 };
 

@@ -19,8 +19,8 @@ describe('overlay blocks', () => {
 	it('follows the phase in the game window', () => {
 		expect(shown(state({}), false)).toEqual([]);
 		expect(shown(state({ phase: 'launched' }), false)).toEqual(['deck', 'session']);
-		expect(shown(state({ phase: 'draft' }), false)).toEqual(['draft']);
-		expect(shown(state({ phase: 'shop', deck: null }), false)).toEqual(['shop']);
+		expect(shown(state({ phase: 'draft' }), false)).toEqual(['draft', 'session']);
+		expect(shown(state({ phase: 'shop', deck: null }), false)).toEqual(['shop', 'session']);
 		expect(shown(state({ phase: 'recap' }), false)).toEqual(['recap', 'session']);
 		expect(shown(state({ phase: 'shop', dismissed: true }), false)).toEqual([]);
 		expect(shown(state({ phase: 'shop', interactive: true }), false)).toEqual([]);

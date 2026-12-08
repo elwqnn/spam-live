@@ -5,28 +5,38 @@
 	import { invoke, isTauri } from '@tauri-apps/api/core';
 	import { listen } from '@tauri-apps/api/event';
 	import { percent, winRateColor } from '@spam-live/ui';
+	import RarityMark from '@spam-live/ui/components/RarityMark.svelte';
 	import { Badge } from '@spam-live/ui/components/ui/badge/index.js';
 	import { Button } from '@spam-live/ui/components/ui/button/index.js';
+	import dither from '#lib/dither.png';
 	import {
-		DECK_BLOCKS,
 		HOTKEY,
 		shown,
 		type Card,
 		type Choice,
 		type OverlayState,
+		type Recap,
 		type Row
 	} from '#lib/overlay.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, locales, setLocale, type Locale } from '#lib/paraglide/runtime.js';
 
 	const tauri = isTauri();
-	const panel = 'rounded-sm border bg-background/90 shadow-lg backdrop-blur-sm';
-	const head = 'eyebrow text-muted-foreground';
+	const panel = 'relative overflow-hidden rounded-sm border bg-background/90 backdrop-blur-sm';
+	const COLUMNS = {
+		draft: 'minmax(0,1fr) 3rem 3rem 2.75rem',
+		shop: 'minmax(0,1fr) 3rem 2.75rem',
+		deck: 'minmax(0,1fr)'
+	};
 
 	let view = $state<OverlayState | null>(null);
 	let choices = $state<Choice[] | null>(null);
 	const interactive = $derived(tauri && !!view?.interactive);
 	const blocks = $derived(view ? shown(view, !tauri) : []);
+	const body = $derived(
+		blocks.find((block): block is 'draft' | 'shop' => block === 'draft' || block === 'shop') ??
+			(blocks.includes('deck') ? 'deck' : null)
+	);
 
 	onMount(() => {
 		if (tauri) {
@@ -77,6 +87,14 @@
 	const signed = (value: number) =>
 		new Intl.NumberFormat(getLocale(), { signDisplay: 'exceptZero' }).format(value);
 	const label = (card: Card) => card.name ?? m.unknown_card();
+	const named = (row: Row) => row.name ?? row.id;
+	const stars = (recap: Recap) =>
+		[
+			m.overlay_stars_change({ delta: signed(recap.delta ?? 0) }),
+			recap.stars !== null && m.overlay_stars_now({ stars: recap.stars })
+		]
+			.filter(Boolean)
+			.join(', ');
 </script>
 
 <svelte:head>
@@ -88,134 +106,108 @@
 		src={card.image}
 		alt=""
 		decoding="async"
-		class={['aspect-[1432/2048] flex-none rounded-[2px] bg-muted object-cover', size]}
+		class={['aspect-[1432/2048] flex-none rounded-xs bg-muted object-cover', size]}
 	/>
 {/snippet}
 
-{#snippet rows(list: Row[], rate: string, icons: boolean)}
-	<div class="grid grid-cols-[1fr_auto_auto_auto] items-center gap-x-2.5 gap-y-0.5 tabular-nums">
-		<span></span>
-		<span class="text-right text-[10px] text-muted-foreground">{m.win_rate()}</span>
-		<span class="text-right text-[10px] text-muted-foreground">{rate}</span>
-		<span class="text-right text-[10px] text-muted-foreground">{m.games()}</span>
-		{#each list as row (row.id)}
-			<span class="flex min-w-0 items-center gap-1.5">
-				{#if icons}
-					{#if row.image}
-						<img src={row.image} alt="" class="size-4 flex-none" />
-					{:else}
-						<span class="size-4 flex-none"></span>
-					{/if}
-				{/if}
-				<span class="truncate">{row.name ?? row.id}</span>
-			</span>
-			<span class="text-right" style:color={winRateColor(row.winRate)}>{percent(row.winRate)}</span>
-			<span class="text-right text-muted-foreground">{percent(row.rate)}</span>
-			<span class="text-right text-muted-foreground">{row.games}</span>
-		{/each}
-	</div>
-{/snippet}
-
-{#snippet help(title: string, kind: 'talents' | 'tox')}
-	<section class={[panel, 'grid gap-2 p-2.5']}>
-		<h2 class={head}>{title}</h2>
-		{#each view?.deck ?? [] as card (card.id)}
-			{@const list = card.stats?.[kind] ?? []}
-			<article
-				class={[
-					'grid gap-1 border-l-2 pl-2',
-					card.element ? `el-${card.element} border-(--el)` : 'border-border'
-				]}
-			>
-				<div class="flex items-center gap-2">
-					<span class="truncate font-medium">{label(card)}</span>
-					{#if card.stats?.all && list.length}
-						<Badge variant="outline" class="h-4 px-1 text-[10px]">{m.overlay_all_levels()}</Badge>
-					{/if}
-				</div>
-				{#if list.length}
-					{@render rows(list, kind === 'tox' ? m.buy_rate() : m.pick_rate(), kind === 'tox')}
-				{:else}
-					<p class="text-muted-foreground">{m.overlay_no_data()}</p>
-				{/if}
-			</article>
-		{/each}
-	</section>
-{/snippet}
-
-{#snippet block(name: string)}
-	{#if !view?.deck && DECK_BLOCKS.includes(name as never)}
-		{#if tauri}
-			<p class={[panel, 'px-2.5 py-2']}>{m.overlay_no_deck({ key: HOTKEY })}</p>
-		{/if}
-	{:else if name === 'deck' && view?.deck}
-		<section class={[panel, 'grid gap-2 p-2.5']}>
-			<h2 class={head}>{m.overlay_deck()}</h2>
-			<ul class="grid grid-cols-4 gap-2">
-				{#each view.deck as card (card.id)}
-					<li class="grid min-w-0 justify-items-center gap-1 text-center">
-						{@render thumb(card, 'w-12')}
-						<span class="w-full truncate text-[11px]">{label(card)}</span>
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{:else if name === 'draft'}
-		{@render help(m.overlay_draft(), 'talents')}
-	{:else if name === 'shop'}
-		{@render help(m.overlay_shop(), 'tox')}
-	{:else if name === 'recap' && view?.recap}
-		{@const recap = view.recap}
-		<section class={[panel, 'grid gap-1 p-2.5']}>
-			<h2 class={head}>{recap.ranked ? m.overlay_recap() : m.overlay_friend()}</h2>
-			<p
-				class={[
-					'font-heading text-2xl',
-					recap.win === true && 'el-nature text-el',
-					recap.win === false && 'el-fire text-el'
-				]}
-			>
-				{recap.win === null ? m.overlay_ended() : recap.win ? m.result_win() : m.result_loss()}
-			</p>
-			{#if recap.ranked && recap.delta !== null}
-				<p class="tabular-nums">
-					{m.overlay_stars_change({ delta: signed(recap.delta) })}
-					{#if recap.stars !== null}
-						<span class="text-muted-foreground"
-							>· {m.overlay_stars_now({ stars: recap.stars })}</span
-						>
-					{/if}
-				</p>
-			{/if}
-		</section>
-	{:else if name === 'session' && view}
-		{@const session = view.session}
-		<section class={[panel, 'grid gap-2 p-2.5']}>
-			<h2 class={head}>{m.overlay_session()}</h2>
-			<dl class="grid grid-cols-4 gap-2 tabular-nums">
-				{#each [[m.overlay_wins(), String(session.wins)], [m.overlay_losses(), String(session.losses)], [m.overlay_net(), signed(session.net)], [m.overlay_stars(), session.stars === null ? '—' : String(session.stars)]] as [term, value] (term)}
-					<div class="grid gap-0.5">
-						<dt class="text-[10px] text-muted-foreground">{term}</dt>
-						<dd class="text-base">{value}</dd>
-					</div>
-				{/each}
-			</dl>
-		</section>
+{#snippet levels(card: Card)}
+	{#if card.stats?.all}
+		<span class="ml-auto flex-none text-[11px] text-muted-foreground">{m.overlay_all_levels()}</span
+		>
 	{/if}
 {/snippet}
 
+{#snippet draft(card: Card)}
+	{@const talents = card.stats?.talents.slice(0, 3) ?? []}
+	<p class="flex min-w-0 items-center gap-1.5">
+		<span class="size-2 flex-none bg-(--el)"></span>
+		<span class="truncate font-medium" title={label(card)}>{label(card)}</span>
+		{@render levels(card)}
+	</p>
+	{#if talents.length}
+		<div
+			class="grid items-center gap-x-2 gap-y-0.5 tabular-nums"
+			style:grid-template-columns={COLUMNS.draft}
+		>
+			{#each talents as row, i (row.id)}
+				<span class={['truncate', i > 0 && 'text-muted-foreground']} title={named(row)}
+					>{named(row)}</span
+				>
+				<span class="text-right" style:color={winRateColor(row.winRate)}
+					>{percent(row.winRate)}</span
+				>
+				<span class="text-right text-muted-foreground">{percent(row.rate)}</span>
+				<span class="text-right text-muted-foreground">{row.games}</span>
+			{/each}
+		</div>
+	{:else}
+		<p class="text-muted-foreground">{m.overlay_no_data()}</p>
+	{/if}
+{/snippet}
+
+{#snippet shop(card: Card)}
+	{@const [best, ...others] = card.stats?.tox ?? []}
+	<p class="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+		<span class="truncate" title={label(card)}>{label(card)}</span>
+		{@render levels(card)}
+	</p>
+	{#if best}
+		<div class="grid items-center gap-x-2 tabular-nums" style:grid-template-columns={COLUMNS.shop}>
+			<span class="flex min-w-0 items-center gap-1.5">
+				{#if best.image}
+					<img src={best.image} alt="" decoding="async" class="size-4 flex-none" />
+				{:else}
+					<span class="size-4 flex-none"></span>
+				{/if}
+				{#if best.rarity}
+					<RarityMark rarity={best.rarity} tooltip={false} />
+				{:else}
+					<span class="w-8 flex-none"></span>
+				{/if}
+				<span class="truncate font-medium" title={named(best)}>{named(best)}</span>
+			</span>
+			<span class="text-right" style:color={winRateColor(best.winRate)}
+				>{percent(best.winRate)}</span
+			>
+			<span class="text-right text-muted-foreground">{best.games}</span>
+		</div>
+		{#if others.length}
+			<p class="flex min-w-0 items-center gap-1.5 pl-[22px] text-muted-foreground">
+				{#each others as row, i (row.id)}
+					<span class="flex min-w-0 items-center gap-1.5" title={named(row)}>
+						{#if row.rarity}<RarityMark rarity={row.rarity} tooltip={false} />{/if}
+						<span class="truncate">{named(row)}{i < others.length - 1 ? ',' : ''}</span>
+					</span>
+				{/each}
+			</p>
+		{/if}
+	{:else}
+		<p class="text-muted-foreground">{m.overlay_no_data()}</p>
+	{/if}
+{/snippet}
+
+{#snippet deckRow(card: Card)}
+	<p class="flex min-w-0 items-center gap-1.5">
+		<span class="size-2 flex-none bg-(--el)"></span>
+		<span class="truncate font-medium" title={label(card)}>{label(card)}</span>
+	</p>
+{/snippet}
+
 {#key view?.lang}
-	<div class="grid max-w-[340px] grid-cols-[minmax(0,1fr)] gap-1.5 p-1.5 text-xs text-foreground">
+	<div
+		class="grid w-[376px] max-w-full grid-cols-[minmax(0,1fr)] gap-2 p-2 text-xs text-foreground"
+		style:--dither="url({dither})"
+	>
 		{#if interactive}
 			<section
 				class={[
 					panel,
-					'grid max-h-[calc(100dvh-0.75rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_1fr]'
+					'grid max-h-[calc(100dvh-1rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_1fr]'
 				]}
 			>
 				<header
 					data-tauri-drag-region="deep"
-					class="flex cursor-move items-center gap-2 border-b py-1 pr-1 pl-2.5 select-none"
+					class="flex cursor-move items-center gap-2 border-b py-1 pr-1 pl-3 select-none"
 					title={m.overlay_move()}
 				>
 					<HugeiconsIcon
@@ -232,12 +224,12 @@
 						><HugeiconsIcon icon={ViewOffSlashIcon} aria-hidden="true" />{m.overlay_hide()}</Button
 					>
 				</header>
-				<p class="px-2.5 pt-2 text-muted-foreground">{m.overlay_back({ key: HOTKEY })}</p>
+				<p class="px-3 pt-2 text-muted-foreground">{m.overlay_back({ key: HOTKEY })}</p>
 				<div class="min-h-0 [scrollbar-color:var(--border)_transparent] overflow-y-auto p-1.5">
 					{#if choices === null}
-						<p class="px-1 py-1.5 text-muted-foreground">{m.overlay_decks_loading()}</p>
+						<p class="px-1.5 py-1.5 text-muted-foreground">{m.overlay_decks_loading()}</p>
 					{:else if choices.length === 0}
-						<p class="px-1 py-1.5 text-muted-foreground">{m.overlay_decks_none()}</p>
+						<p class="px-1.5 py-1.5 text-muted-foreground">{m.overlay_decks_none()}</p>
 					{:else}
 						<ul class="grid gap-1">
 							{#each choices as choice (choice.cards.map((c) => c.id).join())}
@@ -271,8 +263,149 @@
 				</div>
 			</section>
 		{/if}
-		{#each blocks as name (name)}
-			{@render block(name)}
-		{/each}
+		{#if view && blocks.length}
+			<section class={[panel, 'grid grid-cols-[minmax(0,1fr)]']}>
+				{#if tauri}
+					<div class="grain absolute inset-0 opacity-(--grain) mix-blend-overlay"></div>
+				{/if}
+				{#if body === 'draft' || body === 'shop'}
+					<div class="grid grid-cols-2 divide-x border-b">
+						{#each [['draft', m.overlay_draft()], ['shop', m.overlay_shop()]] as [phase, text] (phase)}
+							{@const current = view.phase === phase}
+							<span
+								aria-current={current ? 'step' : undefined}
+								class={[
+									'truncate border-t px-3 py-2',
+									current
+										? 'border-t-primary bg-card font-medium'
+										: 'border-t-transparent text-muted-foreground'
+								]}>{text}</span
+							>
+						{/each}
+					</div>
+				{/if}
+				{#if blocks.includes('recap') && view.recap}
+					{@const recap = view.recap}
+					<div
+						class="relative grid gap-1 border-b px-3 py-3"
+						style:--tone={recap.win === null
+							? 'var(--muted-foreground)'
+							: recap.win
+								? 'var(--up)'
+								: 'var(--down)'}
+					>
+						<span class="dither recap" aria-hidden="true"></span>
+						<p class="relative text-muted-foreground">
+							{recap.ranked ? m.overlay_recap() : m.overlay_friend()}
+						</p>
+						<p class="relative font-heading text-[32px] leading-10 text-(--tone)">
+							{recap.win === null
+								? m.overlay_ended()
+								: recap.win
+									? m.result_win()
+									: m.result_loss()}
+						</p>
+						{#if recap.ranked && recap.delta !== null}
+							<p class="relative tabular-nums">{stars(recap)}</p>
+						{/if}
+					</div>
+				{/if}
+				{#if body}
+					{#if !view.deck}
+						{#if tauri}
+							<p class="relative px-3 py-2">{m.overlay_no_deck({ key: HOTKEY })}</p>
+						{/if}
+					{:else}
+						<div
+							class="grid h-8 items-center gap-x-2 border-b px-3 text-muted-foreground"
+							style:grid-template-columns={COLUMNS[body]}
+						>
+							<span class="truncate">{m.overlay_deck()}</span>
+							{#if body !== 'deck'}
+								<span class="text-right">{m.bench_win()}</span>
+								{#if body === 'draft'}<span class="text-right">{m.bench_pick()}</span>{/if}
+								<span class="text-right">{m.games()}</span>
+							{/if}
+						</div>
+						<ul class="relative divide-y">
+							{#each view.deck as card, i (card.id)}
+								<li
+									class={[
+										'grid grid-cols-[64px_minmax(0,1fr)]',
+										card.element && `el-${card.element}`
+									]}
+								>
+									<div class="relative border-r px-3 py-2">
+										<span
+											class="dither rail"
+											style:--dy="{-i * 24}px"
+											style:--tone="color-mix(in oklab, var(--el) 60%, var(--background))"
+											aria-hidden="true"
+										></span>
+										<img
+											src={card.image}
+											alt=""
+											decoding="async"
+											class="relative aspect-[1432/2048] w-10 rounded-xs border border-(--el) bg-muted object-cover"
+										/>
+									</div>
+									<div
+										class={[
+											'grid min-w-0 gap-1 px-3 py-2',
+											body === 'deck' ? 'content-center' : 'content-start'
+										]}
+									>
+										{#if body === 'draft'}
+											{@render draft(card)}
+										{:else if body === 'shop'}
+											{@render shop(card)}
+										{:else}
+											{@render deckRow(card)}
+										{/if}
+									</div>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				{/if}
+				{#if blocks.includes('session')}
+					{@const session = view.session}
+					<dl
+						class={[
+							'relative grid grid-cols-4 divide-x tabular-nums',
+							(body || blocks.includes('recap')) && 'border-t'
+						]}
+					>
+						{#each [[m.overlay_wins(), String(session.wins)], [m.overlay_losses(), String(session.losses)], [m.overlay_net(), signed(session.net)], [m.overlay_stars(), session.stars === null ? '—' : String(session.stars)]] as [term, value] (term)}
+							<div class="grid min-w-0 gap-0.5 px-3 py-2">
+								<dt class="truncate text-muted-foreground">{term}</dt>
+								<dd class="text-sm font-medium">{value}</dd>
+							</div>
+						{/each}
+					</dl>
+				{/if}
+			</section>
+		{/if}
 	</div>
 {/key}
+
+<style>
+	.dither {
+		position: absolute;
+		inset: 0;
+		background: var(--tone);
+		-webkit-mask: var(--dither) repeat-y var(--x, 0) var(--dy, 0) / 160px 64px;
+		mask: var(--dither) repeat-y var(--x, 0) var(--dy, 0) / 160px 64px;
+	}
+
+	.rail {
+		--x: -40px;
+	}
+
+	.recap {
+		left: auto;
+		width: 160px;
+		transform: scaleX(-1);
+		opacity: 0.85;
+	}
+</style>
