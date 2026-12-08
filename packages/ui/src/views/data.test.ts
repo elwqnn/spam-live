@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Client } from '#ui';
-import { dashboardData, deckData } from './data.js';
+import { api, type Client } from '#ui';
+import { cardsData, dashboardData, deckData } from './data.js';
 
 const down = { GET: () => Promise.reject(new TypeError('fetch failed')) } as unknown as Client;
 const url = new URL('http://localhost/');
@@ -22,5 +22,22 @@ describe('dashboardData', () => {
 describe('deckData', () => {
 	it('rejects without a floating rejection when the API does not answer', async () => {
 		await expect(deckData(down, 1)).rejects.toThrow('fetch failed');
+	});
+});
+
+describe('loads', () => {
+	it('give 503 when the site does not answer', async () => {
+		const client = api(() => Promise.reject(new TypeError('fetch failed')), 'http://localhost');
+		await expect(cardsData(client, url)).rejects.toMatchObject({ status: 503 });
+	});
+
+	it('give 503 when the proxy gives a gateway error', async () => {
+		const client = api(async () => new Response(null, { status: 502 }), 'http://localhost');
+		await expect(cardsData(client, url)).rejects.toMatchObject({ status: 503 });
+	});
+
+	it('keep 502 for an API error', async () => {
+		const client = api(async () => new Response(null, { status: 500 }), 'http://localhost');
+		await expect(cardsData(client, url)).rejects.toMatchObject({ status: 502 });
 	});
 });

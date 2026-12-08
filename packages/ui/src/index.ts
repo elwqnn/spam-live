@@ -10,13 +10,24 @@ export type CardDetail = Schemas['CardDetail'];
 export type CardMap = Map<string, Card>;
 export type Client = ReturnType<typeof api>;
 
+export const OFFLINE = 503;
+
 export const api = (fetch: typeof globalThis.fetch, baseUrl: string) =>
-	createClient<paths>({ baseUrl, fetch });
+	createClient<paths>({
+		baseUrl,
+		fetch: (request: Request, init?: RequestInit) =>
+			fetch(request, init).catch((e) => {
+				if (request.signal.aborted) throw e;
+				return new Response(null, { status: OFFLINE, statusText: 'Offline' });
+			})
+	});
 
 export function ok<T>(res: { data?: T; response: Response }): T {
 	if (res.response.ok && res.data !== undefined) return res.data;
-	const notFound = res.response.status === 400 || res.response.status === 404;
-	error(notFound ? 404 : 502, notFound ? 'Not Found' : 'API error');
+	const status = res.response.status;
+	if (status === 400 || status === 404) error(404, 'Not Found');
+	if (status >= 502 && status <= 504) error(OFFLINE, 'Offline');
+	error(502, 'API error');
 }
 
 export const percent = (value: number | null | undefined) =>
