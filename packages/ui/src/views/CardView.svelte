@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { getContext, type Snippet } from 'svelte';
-	import CardDetail from '#ui/components/CardDetail.svelte';
 	import Bench from '#ui/components/workbench/Card.svelte';
 	import { layout } from '#ui/bench.svelte.js';
 	import { m } from '$paraglide/messages.js';
@@ -18,9 +17,7 @@
 	} = $props();
 
 	const pane = !!getContext('pane');
-	const look = $derived(layout());
 	const card = $derived(data.card);
-	const catalog = $derived(new Map(data.cards.map((c) => [c.id, c])));
 </script>
 
 <svelte:head>
@@ -30,20 +27,4 @@
 	{/if}
 </svelte:head>
 
-{#snippet top()}
-	<Bench {data} {pane} {exportImage} />
-{/snippet}
-
-<CardDetail
-	{card}
-	stats={data.stats}
-	versions={data.versions}
-	decks={data.decks}
-	matchups={data.matchups}
-	replay={data.replay}
-	{catalog}
-	keywords={data.keywords}
-	vote={writes.vote}
-	top={look === 'editor' ? top : undefined}
-	{exportImage}
-/>
+<Bench {data} look={layout()} {pane} vote={writes.vote} {exportImage} />
