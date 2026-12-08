@@ -315,6 +315,7 @@ pub struct ApiStats {
 struct ApiTox {
     tox: String,
     name: Option<String>,
+    rarity: Option<String>,
     image: bool,
     games: i64,
     buy_rate: f64,
@@ -412,6 +413,7 @@ impl Default for Options {
 pub struct Row {
     pub id: String,
     pub name: Option<String>,
+    pub rarity: Option<String>,
     pub image: Option<String>,
     pub games: i64,
     pub rate: f64,
@@ -445,6 +447,7 @@ impl ApiStats {
                 image: (t.image && uuid(&t.tox)).then(|| format!("{site}/art/tox/{}.webp", t.tox)),
                 id: t.tox,
                 name: t.name,
+                rarity: t.rarity,
                 games: t.games,
                 rate: t.buy_rate,
                 win_rate: t.win_rate,
@@ -456,6 +459,7 @@ impl ApiStats {
             .map(|t| Row {
                 id: t.talent,
                 name: t.name,
+                rarity: None,
                 image: None,
                 games: t.games,
                 rate: t.pick_rate,
@@ -1022,6 +1026,7 @@ mod tests {
         let tox = |id: &str, score: Option<f64>, games: i64| ApiTox {
             tox: id.into(),
             name: None,
+            rarity: Some("rarity-epic".into()),
             image: true,
             games,
             buy_rate: 0.5,
@@ -1043,6 +1048,7 @@ mod tests {
         let ids: Vec<_> = stats.tox.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, [C, D, B]);
         assert_eq!(stats.tox[0].image.as_deref(), Some(format!("{SITE}/art/tox/{C}.webp").as_str()));
+        assert_eq!(stats.tox[0].rarity.as_deref(), Some("rarity-epic"));
     }
 
     #[test]

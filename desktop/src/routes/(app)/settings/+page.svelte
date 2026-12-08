@@ -46,11 +46,11 @@
 		revoked: m.desktop_notice_revoked
 	};
 	const BLOCKS: [Block, () => string][] = [
-		['deck', m.overlay_block_deck],
-		['session', m.overlay_block_session],
-		['recap', m.overlay_block_recap],
-		['shop', m.overlay_block_shop],
-		['draft', m.overlay_block_draft]
+		['deck', m.overlay_deck],
+		['draft', m.overlay_draft],
+		['shop', m.overlay_shop],
+		['recap', m.overlay_recap],
+		['session', m.overlay_session]
 	];
 	const title = 'font-heading text-2xl font-normal tracking-tight';
 	const link = 'eyebrow text-muted-foreground transition-colors hover:text-foreground';
