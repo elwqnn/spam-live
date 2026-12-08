@@ -58,10 +58,6 @@
 	--straw: #edc966;
 	--slate: #4585b3;
 	--moss: #6b9e5e;
-	--shader-plum: oklch(from var(--plum) 0.66 calc(c * 1.7) h);
-	--shader-terra: oklch(from var(--terra) 0.7 c h);
-	--shader-straw: var(--straw);
-	--shader-slate: oklch(from var(--slate) 0.68 calc(c * 1.2) h);
 	--side: clamp(1.5rem, (100vw - 75rem) / 6, 4rem);
 	--reach: 10rem;
 	--gutter: 1.25rem;
@@ -165,36 +161,6 @@
 
 @utility text-el {
 	color: color-mix(in oklab, var(--el) var(--el-mix), var(--el-tint));
-}
-
-@utility shader-text {
-	background:
-		radial-gradient(closest-side, var(--shader-straw), transparent) 10% 0 / 40% 130% no-repeat,
-		radial-gradient(closest-side, var(--shader-slate), transparent) 90% 100% / 35% 140% no-repeat,
-		linear-gradient(
-				110deg,
-				var(--shader-plum),
-				var(--shader-terra) 35%,
-				var(--shader-plum) 65%,
-				var(--shader-terra)
-			)
-			0 0 / 300% 100%;
-	background-clip: text;
-	@supports (color: oklch(from red l c h)) {
-		color: transparent;
-	}
-	@variant motion-safe {
-		animation: shader-text 14s ease-in-out infinite alternate;
-	}
-}
-
-@keyframes shader-text {
-	to {
-		background-position:
-			90% 100%,
-			10% 0,
-			100% 0;
-	}
 }
 
 @utility grain {
