@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { LineChart } from 'layerchart';
 	import { STEAM_STORE, type Schemas } from '#lib';
 	import { hourLabel, hourTicks } from '#lib/analytics.js';
@@ -6,7 +7,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 
-	let { hourly }: { hourly: Schemas['PlayerHour'][] } = $props();
+	let { hourly, head }: { hourly: Schemas['PlayerHour'][]; head: Snippet<[string, number?]> } =
+		$props();
 
 	const number = new Intl.NumberFormat(getLocale());
 	const fullHour = new Intl.DateTimeFormat(getLocale(), {
@@ -43,10 +45,8 @@
 	const tooltipLabel = (value: Date) => `${fullHour.format(value)} UTC`;
 </script>
 
-<section aria-labelledby="analytics-steam">
-	<h2 id="analytics-steam" class="section-head font-heading text-2xl font-normal tracking-tight">
-		{m.analytics_steam_players()}
-	</h2>
+<section>
+	{@render head(m.analytics_steam_players())}
 	<figure class="grid gap-3 px-(--gutter) py-4" bind:clientWidth={width}>
 		<figcaption class="text-xs text-muted-foreground">
 			<a

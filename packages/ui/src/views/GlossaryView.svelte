@@ -7,13 +7,13 @@
 	import { art, href, queryHref, ssr } from '$host';
 	import { near } from '#ui/near.js';
 	import { cardPreview } from '#ui/components/CardPreview.svelte';
-	import CardStack from '#ui/components/CardStack.svelte';
 	import Description from '#ui/components/Description.svelte';
 	import { Button } from '#ui/components/ui/button/index.js';
 	import { Input } from '#ui/components/ui/input/index.js';
 	import RarityMark from '#ui/components/RarityMark.svelte';
-	import TitleRow from '#ui/components/TitleRow.svelte';
 	import ToxIcon from '#ui/components/ToxIcon.svelte';
+	import SheetHead from '#ui/components/workbench/SheetHead.svelte';
+	import { layout } from '#ui/bench.svelte.js';
 	import { m } from '$paraglide/messages.js';
 	import { getLocale } from '$paraglide/runtime.js';
 	import type { glossaryData } from './data.js';
@@ -36,6 +36,7 @@
 		['tox', 'tox', m.tox]
 	] as const;
 
+	const sheet = $derived(layout() === 'sheet');
 	const q = $derived(page.url.searchParams.get('q') ?? '');
 	const catalog = $derived(new Map(data.cards.map((c) => [c.id, c])));
 
@@ -92,19 +93,28 @@
 		/></a
 	>{/snippet}
 
-<TitleRow class="flex flex-wrap items-end justify-between gap-4 row">
-	<div class="grid gap-2">
-		<h1 class="font-heading text-3xl font-normal tracking-tight sm:text-4xl">
-			{m.glossary_title()}
-		</h1>
-		<p class="max-w-xl text-sm text-muted-foreground">{m.glossary_text()}</p>
-	</div>
-	<form method="GET" role="search" class="w-full sm:w-64" onsubmit={(e) => e.preventDefault()}>
+{#snippet toolbar()}
+	<nav aria-label={m.glossary_sections()} class="flex flex-wrap gap-1">
+		{#each matches as g (g.key)}
+			<Button variant="ghost" size="sm" href="#{g.key}"
+				>{g.label()}<span class="sr-only">:&nbsp;</span><span
+					class="text-muted-foreground tabular-nums">{g.list.length}</span
+				></Button
+			>
+		{/each}
+	</nav>
+	<form
+		method="GET"
+		role="search"
+		class={['ml-auto w-full', sheet ? 'sm:w-64' : 'sm:w-56']}
+		onsubmit={(e) => e.preventDefault()}
+	>
 		<Input
 			type="search"
 			name="q"
 			placeholder={m.glossary_search()}
 			aria-label={m.glossary_search()}
+			class={sheet ? undefined : 'h-7 text-[length:inherit]'}
 			value={q}
 			oninput={(e) =>
 				goto(queryHref(page.url, { q: e.currentTarget.value || null }), {
@@ -113,50 +123,74 @@
 				})}
 		/>
 	</form>
-</TitleRow>
+{/snippet}
 
-<nav aria-label={m.glossary_sections()} class="flex flex-wrap gap-1 px-(--gutter) py-3">
-	{#each matches as g (g.key)}
-		<Button variant="ghost" size="sm" href="#{g.key}"
-			>{g.label()}<span class="sr-only">:&nbsp;</span><span
-				class="text-muted-foreground tabular-nums">{g.list.length}</span
-			></Button
-		>
-	{/each}
-</nav>
+{#if sheet}
+	<SheetHead kind="contour" seed={6} class="w-122">
+		<h1 class="font-heading text-[32px]/9 font-normal tracking-[-0.02em]">{m.glossary_title()}</h1>
+		<p class="text-sm/5 text-muted-foreground">{m.glossary_text()}</p>
+	</SheetHead>
+	<div class="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-(--gutter) py-3">
+		{@render toolbar()}
+	</div>
+{:else}
+	<div class="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-1.5">
+		<h1 class="sr-only">{m.glossary_title()}</h1>
+		{@render toolbar()}
+	</div>
+{/if}
 
 {#each matches as g, i (g.key)}
-	{#if i}<div class="band" aria-hidden="true"></div>{/if}
-	<section id={g.key}>
+	{#if i && sheet}<div class="band" aria-hidden="true"></div>{/if}
+	<section
+		id={g.key}
+		class={sheet
+			? 'scroll-mt-(--head) sm:scroll-mt-[calc(var(--head)-7rem)]'
+			: 'scroll-mt-[calc(var(--head)-4.75rem)]'}
+	>
 		<div
-			aria-hidden="true"
-			class="dashes sticky top-12 z-9 -mb-px border-t sm:top-[calc(var(--head,7rem)_+_3rem)]"
-		></div>
-		<h2
-			class="sticky -top-6 z-10 bg-background section-head font-heading text-2xl font-normal tracking-tight sm:top-[calc(var(--head,7rem)_-_1.5rem)]"
+			class={[
+				'sticky z-10',
+				sheet
+					? 'top-(--head) list-head h-10 bg-background px-(--gutter)'
+					: 'top-[calc(var(--head)+2.25rem)] dense-head'
+			]}
 		>
-			{@render link(g.key, g.label())}
-		</h2>
+			<h2 class="min-w-0 flex-1 truncate">{@render link(g.key, g.label())}</h2>
+			<span class="tabular-nums">{g.list.length}</span>
+		</div>
 		{#if g.list.length}
-			<CardStack>
+			<ul class="divide-y">
 				{#each g.list as entry (entry.id)}
 					{@const anchor = glossaryAnchor(g.type, entry.id)}
 					{@const open = ssr || shown[anchor]}
 					<li
 						id={anchor}
 						class={[
-							'grid scroll-mt-12 gap-3 px-(--gutter) py-5 transition-colors target:bg-row sm:scroll-mt-[calc(var(--head,7rem)_-_4rem)] sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-6',
+							'grid px-(--gutter) transition-colors target:bg-row',
+							sheet
+								? 'scroll-mt-[calc(var(--head)+2.5rem)] gap-3 py-4 sm:scroll-mt-[calc(var(--head)-4.5rem)] sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-6'
+								: 'scroll-mt-[calc(var(--head)-3rem)] gap-2 py-2.5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-4',
 							target === anchor && 'bg-row'
 						]}
 						style:min-height={open ? undefined : `${estimate(entry)}px`}
 						{@attach !open && near(() => (shown[anchor] = true))}
 					>
 						{#if open}
-							<div class="flex items-center gap-3">
+							<div class="flex min-w-0 items-center gap-2.5 self-start">
 								{#if g.type === 'tox'}
-									<ToxIcon id={entry.id} image={!!entry.data?.modificatorImage} class="size-8" />
+									<ToxIcon
+										id={entry.id}
+										image={!!entry.data?.modificatorImage}
+										class={sheet ? 'size-8' : 'size-6'}
+									/>
 								{/if}
-								<h3 class="min-w-0 text-[15px] leading-6 font-semibold wrap-anywhere">
+								<h3
+									class={[
+										'min-w-0 font-medium wrap-anywhere',
+										sheet ? 'text-[15px]/6' : 'leading-6'
+									]}
+								>
 									{@render link(anchor, entryName(entry))}
 								</h3>
 								{#if g.type === 'tox' && typeof entry.data?.rarity === 'string'}
@@ -186,7 +220,10 @@
 															alt={card.name ?? id}
 															loading="lazy"
 															decoding="async"
-															class="el-{card.element} size-10 rounded-xs border-2 border-(--el) bg-(--el)"
+															class={[
+																`el-${card.element} rounded-xs border-2 border-(--el) bg-(--el)`,
+																sheet ? 'size-10' : 'size-8'
+															]}
 														/></a
 													>
 												</li>
@@ -198,15 +235,13 @@
 						{/if}
 					</li>
 				{/each}
-			</CardStack>
+			</ul>
 		{:else}
-			<p class="px-(--gutter) pb-8 text-sm text-muted-foreground">{m.glossary_empty()}</p>
+			<div class="grid min-h-16 place-items-center px-(--gutter) py-4 hatch">
+				<p class={['plate px-3 py-1.5 text-muted-foreground', sheet && 'text-sm']}>
+					{m.glossary_empty()}
+				</p>
+			</div>
 		{/if}
 	</section>
 {/each}
-
-<style>
-	.dashes {
-		mask-image: repeating-linear-gradient(to right, #000 0 6px, transparent 6px 11px);
-	}
-</style>
