@@ -23,6 +23,7 @@
 		['/decks', m.nav_decks],
 		['/cards', m.nav_cards],
 		['/glossary', m.nav_glossary],
+		['/admin', m.admin_title],
 		['/settings', m.desktop_settings]
 	];
 

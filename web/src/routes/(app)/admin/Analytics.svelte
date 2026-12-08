@@ -1,17 +1,26 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { HugeiconsIcon } from '@hugeicons/svelte';
 	import { ArrowRight01Icon } from '@hugeicons/core-free-icons';
 	import { BarChart, LineChart } from 'layerchart';
 	import type { Schemas } from '#lib';
 	import { hourLabel, hourTicks, type Range } from '#lib/analytics.js';
-	import FilterMenu from '@spam-live/ui/components/FilterMenu.svelte';
 	import * as Chart from '@spam-live/ui/components/ui/chart/index.js';
 	import * as Table from '@spam-live/ui/components/ui/table/index.js';
-	import type { Filter } from '@spam-live/ui/filter.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 
-	let { data, range }: { data: Schemas['Analytics']; range: Range } = $props();
+	let {
+		data,
+		range,
+		sheet,
+		head
+	}: {
+		data: Schemas['Analytics'];
+		range: Range;
+		sheet: boolean;
+		head: Snippet<[string, number?]>;
+	} = $props();
 
 	type Row = Schemas['HourStats'] & { date: Date };
 	type Key = 'webPeak' | 'appPeak' | 'matchesAdded' | 'matches';
@@ -23,17 +32,6 @@
 		dateStyle: 'medium',
 		timeStyle: 'short',
 		timeZone: 'UTC'
-	});
-
-	const ranges: Filter = $derived({
-		id: 'range',
-		label: m.analytics_range(),
-		default: '7d',
-		options: [
-			{ value: '24h', label: m.range_24h() },
-			{ value: '7d', label: m.trend_week() },
-			{ value: '30d', label: m.range_30d() }
-		]
 	});
 
 	const sections = $derived([
@@ -161,31 +159,33 @@
 	const table = $derived([...rows].reverse());
 </script>
 
-<div class="px-(--gutter) py-3">
-	<FilterMenu filter={ranges} />
-</div>
-
 {#each sections as section (section.id)}
-	<section aria-labelledby="analytics-{section.id}">
-		<h2
-			id="analytics-{section.id}"
-			class="section-head font-heading text-2xl font-normal tracking-tight"
-		>
-			{section.title}
-		</h2>
+	<section>
+		{@render head(section.title)}
 		<div>
-			<dl class="cells grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+			<dl class="cells grid grid-cols-2 @lg/main:grid-cols-3 @4xl/main:grid-cols-6">
 				{#each section.cells as [name, value] (name)}
-					<div class="grid content-start gap-1 px-(--gutter) py-4">
-						<dt class="eyebrow text-[10px] text-muted-foreground">{name}</dt>
-						<dd class="text-xl tabular-nums">{num(value)}</dd>
+					<div class={['grid content-start gap-1 px-(--gutter)', sheet ? 'py-4' : 'py-2.5']}>
+						<dt class={['text-muted-foreground', sheet && 'eyebrow']}>{name}</dt>
+						<dd
+							class={sheet
+								? 'font-heading text-[26px]/[30px] tabular-nums'
+								: 'text-base font-medium tabular-nums'}
+						>
+							{num(value)}
+						</dd>
 					</div>
 				{/each}
 			</dl>
 		</div>
 		{#if section.id === 'desktop'}
 			<div class="border-t">
-				<h3 class="px-(--gutter) pt-4 pb-2 eyebrow text-[10px] text-muted-foreground">
+				<h3
+					class={[
+						'px-(--gutter) text-muted-foreground',
+						sheet ? 'pt-4 pb-2 eyebrow' : 'pt-2.5 pb-1'
+					]}
+				>
 					{m.analytics_versions()}
 				</h3>
 				{#if data.desktop.versions.length}
@@ -209,7 +209,7 @@
 						</Table.Body>
 					</Table.Root>
 				{:else}
-					<p class="px-(--gutter) pb-8 text-sm text-muted-foreground">
+					<p class={['px-(--gutter) pb-4 text-muted-foreground', sheet && 'text-sm']}>
 						{m.analytics_no_versions()}
 					</p>
 				{/if}
@@ -218,15 +218,13 @@
 	</section>
 {/each}
 
-<section aria-labelledby="analytics-history">
-	<h2 id="analytics-history" class="section-head font-heading text-2xl font-normal tracking-tight">
-		{m.analytics_history()}
-	</h2>
+<section>
+	{@render head(m.analytics_history())}
 	<div class="divide-y" bind:clientWidth={width}>
 		{#each charts as chart (chart.id)}
 			<figure class="grid gap-3 px-(--gutter) py-4">
 				<figcaption class="flex flex-wrap items-center gap-x-4 gap-y-1">
-					<span class="eyebrow text-muted-foreground">{chart.title}</span>
+					<span class={['text-muted-foreground', sheet && 'eyebrow']}>{chart.title}</span>
 					{#if chart.series.length > 1}
 						{#each chart.series as s (s.key)}
 							<span class="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -237,7 +235,7 @@
 					{/if}
 				</figcaption>
 				{#if empty(chart.series)}
-					<p class="text-sm text-muted-foreground">{m.analytics_no_data()}</p>
+					<p class={['text-muted-foreground', sheet && 'text-sm']}>{m.analytics_no_data()}</p>
 				{:else}
 					<Chart.Container config={config(chart.series)} class="aspect-auto h-52 w-full">
 						{#if chart.bar}
@@ -267,7 +265,10 @@
 	</div>
 	<details class="group border-t">
 		<summary
-			class="flex cursor-pointer list-none items-center gap-2 px-(--gutter) py-3 text-sm [&::-webkit-details-marker]:hidden"
+			class={[
+				'flex cursor-pointer list-none items-center gap-2 px-(--gutter) [&::-webkit-details-marker]:hidden',
+				sheet ? 'py-3 text-sm' : 'py-2'
+			]}
 		>
 			<HugeiconsIcon
 				icon={ArrowRight01Icon}
