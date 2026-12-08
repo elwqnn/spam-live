@@ -1,20 +1,30 @@
 <script lang="ts">
-	import { prefersReducedMotion } from 'svelte/motion';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { href, queryHref } from '$host';
-	import DeckTile from '#ui/components/DeckTile.svelte';
+	import { percent, winRateColor, type Schemas } from '#ui';
+	import { art, href, queryHref } from '$host';
+	import { ELEMENTS } from '#ui/components/CardBadge.svelte';
+	import CardAvatar from '#ui/components/dashboard/CardAvatar.svelte';
+	import DeckComments from '#ui/components/DeckComments.svelte';
+	import DeckVotes from '#ui/components/DeckVotes.svelte';
 	import FilterBar from '#ui/components/FilterBar.svelte';
 	import FilterMenu from '#ui/components/FilterMenu.svelte';
+	import Time from '#ui/components/Time.svelte';
+	import { Badge } from '#ui/components/ui/badge/index.js';
 	import { Button, buttonVariants } from '#ui/components/ui/button/index.js';
 	import { Input } from '#ui/components/ui/input/index.js';
+	import RangeBar from '#ui/components/workbench/RangeBar.svelte';
+	import SheetHead from '#ui/components/workbench/SheetHead.svelte';
+	import Table, { type Column, type Sort } from '#ui/components/workbench/Table.svelte';
+	import { bench, docked, layout } from '#ui/bench.svelte.js';
 	import type { Filter } from '#ui/filter.js';
-	import TitleRow from '#ui/components/TitleRow.svelte';
+	import { starsPerGame } from '#ui/stars.js';
 	import { m } from '$paraglide/messages.js';
 	import { getLocale } from '$paraglide/runtime.js';
-	import { promote } from '#ui/promote.js';
 	import type { Writes } from '#ui/writes.js';
-	import type { decksData, Me } from './data.js';
+	import type { deckData, decksData, Me } from './data.js';
+
+	type Deck = Schemas['DeckItem'];
 
 	let {
 		data,
@@ -24,35 +34,22 @@
 		writes: Pick<Writes, 'vote'>;
 	} = $props();
 
+	const look = $derived(layout());
+	const dense = $derived(look === 'editor');
 	const catalog = $derived(new Map(data.cards.map((c) => [c.id, c])));
-	const promoted = $derived(data.prev ? [] : promote(data.decks));
-	let list = $state<HTMLUListElement>();
-	let before = new Map<Element, DOMRect>();
-
-	$effect.pre(() => {
-		void data.decks;
-		before = new Map([...(list?.children ?? [])].map((el) => [el, el.getBoundingClientRect()]));
-	});
-
-	$effect(() => {
-		void data.decks;
-		if (!list || prefersReducedMotion.current) return;
-		for (const el of list.children) {
-			const from = before.get(el);
-			if (!from) continue;
-			const to = el.getBoundingClientRect();
-			const [x, y] = [from.left - to.left, from.top - to.top];
-			if (x || y)
-				el.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], {
-					duration: 250,
-					easing: 'cubic-bezier(0.33, 1, 0.68, 1)'
-				});
-		}
-	});
+	const picked = $derived(
+		docked() && bench.picked?.kind === 'deck'
+			? String((bench.picked.data as Awaited<ReturnType<typeof deckData>>).deck.id)
+			: null
+	);
 	const reset = { offset: null, before: null };
 	const kept = $derived(
 		[...page.url.searchParams].filter(([key]) => !['q', 'offset', 'before'].includes(key))
 	);
+	const elements = (deck: Deck) => [
+		...new Set(deck.cards.flatMap((id) => catalog.get(id)?.element ?? []))
+	];
+
 	function search(e: SubmitEvent & { currentTarget: HTMLFormElement }) {
 		e.preventDefault();
 		const q = String(new FormData(e.currentTarget).get('q') ?? '').trim();
@@ -60,6 +57,9 @@
 	}
 	const link = (active: boolean) =>
 		buttonVariants({ variant: active ? 'secondary' : 'ghost', size: 'sm' });
+	const sorted = (next: Sort) =>
+		queryHref(page.url, { ...reset, sort: next.id === 'votes' ? null : next.id });
+
 	const filters: Filter[] = $derived([
 		{
 			id: 'card',
@@ -84,84 +84,196 @@
 			{ value: 'stars', label: m.stars_per_game() }
 		]
 	});
+
+	const columns: Column<Deck>[] = $derived([
+		{ id: 'name', label: m.admin_deck(), cell: name, main: true },
+		{ id: 'element', label: m.filter_element(), cell: element, class: '@max-3xl/main:hidden' },
+		{ id: 'cards', label: m.nav_cards(), cell: faces, class: '@max-md/main:hidden' },
+		{ id: 'winrate', label: m.win_rate(), cell: winRate, sort: 'desc', end: true },
+		{ id: 'games', label: m.games(), cell: games, end: true, class: '@max-xl/main:hidden' },
+		{
+			id: 'stars',
+			label: m.stars_per_game(),
+			cell: stars,
+			sort: 'desc',
+			end: true,
+			class: '@max-2xl/main:hidden'
+		},
+		{ id: 'votes', label: m.votes(), cell: votes, sort: 'desc', class: '@max-sm/main:hidden' },
+		{ id: 'comments', label: m.comments(), cell: comments, class: '@max-4xl/main:hidden' },
+		{
+			id: 'recent',
+			label: m.added(),
+			cell: added,
+			sort: 'desc',
+			end: true,
+			class: '@max-4xl/main:hidden'
+		}
+	]);
 </script>
 
 <svelte:head>
 	<title>{m.decks_title()} · {m.site_name()}</title>
 </svelte:head>
 
-<TitleRow class="flex flex-wrap items-center justify-between gap-2 row">
-	<h1 class="font-heading text-3xl font-normal tracking-tight sm:text-4xl">
-		{m.decks_title()}
-	</h1>
-	<Button href={href('/decks/new')}>{m.new_deck()}</Button>
-</TitleRow>
+{#snippet element(deck: Deck)}
+	<span class="flex w-max gap-1">
+		{#each elements(deck) as el (el)}
+			{#if Object.hasOwn(ELEMENTS, el)}
+				<img
+					src={art(`ui/element_${el}.webp`)}
+					alt={ELEMENTS[el]()}
+					title={ELEMENTS[el]()}
+					decoding="async"
+					class="size-4.5"
+				/>
+			{/if}
+		{/each}
+	</span>
+{/snippet}
 
-<div class="flex flex-wrap items-center gap-2 px-(--gutter) py-3">
-	{#if data.me}
-		<nav class="flex gap-1">
-			<a
-				class={link(!data.mine)}
-				aria-current={data.mine ? undefined : 'page'}
-				href={queryHref(page.url, { ...reset, tab: null })}>{m.all_decks()}</a
-			>
-			<a
-				class={link(data.mine)}
-				aria-current={data.mine ? 'page' : undefined}
-				href={queryHref(page.url, { ...reset, tab: 'mine' })}>{m.my_decks()}</a
-			>
+{#snippet name(deck: Deck)}
+	<span class="grid min-w-0">
+		<span class="flex min-w-0 items-center gap-2">
+			<span class="truncate" title={deck.name}>{deck.name}</span>
+			{#if deck.status === 'draft'}<Badge variant="secondary">{m.draft()}</Badge>{/if}
+		</span>
+		{#if !dense}<span class="truncate text-xs/4 text-muted-foreground" data-private
+				>{m.by_author({ name: deck.authorName })}</span
+			>{/if}
+	</span>
+{/snippet}
+
+{#snippet faces(deck: Deck)}
+	<span class="flex w-max gap-1">
+		{#each deck.cards as id (id)}
+			<CardAvatar
+				{id}
+				card={catalog.get(id)}
+				class={[dense ? 'size-4.5' : 'size-7', 'flex-none border'].join(' ')}
+			/>
+		{/each}
+	</span>
+{/snippet}
+
+{#snippet winRate(deck: Deck)}
+	<span class="flex items-center justify-end gap-3">
+		<span style:color={winRateColor(deck.winRate)}>{percent(deck.winRate)}</span>
+		<RangeBar games={deck.games} wins={deck.wins} class="w-20 flex-none @max-lg/main:hidden" />
+	</span>
+{/snippet}
+
+{#snippet games(deck: Deck)}
+	<span class="text-muted-foreground">{deck.games}</span>
+{/snippet}
+
+{#snippet stars(deck: Deck)}
+	<span title={m.games_count({ count: deck.starsGames })}>{starsPerGame(deck.starsPerGame)}</span>
+{/snippet}
+
+{#snippet votes(deck: Deck)}
+	<DeckVotes {deck} vote={writes.vote} />
+{/snippet}
+
+{#snippet comments(deck: Deck)}
+	<DeckComments {deck} />
+{/snippet}
+
+{#snippet added(deck: Deck)}
+	<span class="whitespace-nowrap text-muted-foreground"
+		><Time iso={deck.publishedAt ?? deck.createdAt} /></span
+	>
+{/snippet}
+
+{#snippet toolbar(className: string)}
+	<div class={['flex flex-wrap items-center gap-2', className]}>
+		{#if data.me}
+			<nav class="flex gap-1">
+				<a
+					class={link(!data.mine)}
+					aria-current={data.mine ? undefined : 'page'}
+					href={queryHref(page.url, { ...reset, tab: null })}>{m.all_decks()}</a
+				>
+				<a
+					class={link(data.mine)}
+					aria-current={data.mine ? 'page' : undefined}
+					href={queryHref(page.url, { ...reset, tab: 'mine' })}>{m.my_decks()}</a
+				>
+			</nav>
+		{/if}
+		<form
+			method="GET"
+			role="search"
+			class={['w-full sm:w-56', dense && 'sm:w-44']}
+			onsubmit={search}
+		>
+			{#each kept as [key, value], i (i)}<input type="hidden" name={key} {value} />{/each}
+			<Input
+				type="search"
+				name="q"
+				maxlength={64}
+				class="h-8"
+				placeholder={m.search()}
+				aria-label={m.search()}
+				value={page.url.searchParams.get('q') ?? ''}
+			/>
+		</form>
+		<FilterBar {filters} {reset} />
+		<div class="ml-auto flex flex-wrap items-center gap-2">
+			<FilterMenu filter={sorts} {reset} />
+			{#if dense}<Button size="sm" href={href('/decks/new')}>{m.new_deck()}</Button>{/if}
+		</div>
+	</div>
+{/snippet}
+
+{#snippet table()}
+	<Table
+		rows={data.decks}
+		{columns}
+		key={(d) => String(d.id)}
+		href={(d) => href(`/decks/${d.id}`)}
+		label={m.decks_title()}
+		empty={m.no_decks()}
+		sort={{ id: data.sort, desc: true }}
+		{sorted}
+		selected={picked}
+		{dense}
+	/>
+{/snippet}
+
+{#snippet pages(className: string)}
+	{#if data.prev || data.next}
+		<nav class={['flex justify-between gap-2', className]} aria-label={m.pages()}>
+			{#if data.prev}
+				<a class={link(false)} href={queryHref(page.url, data.prev)}
+					>{data.sort === 'recent' ? m.first_page() : m.previous_page()}</a
+				>
+			{:else}
+				<span></span>
+			{/if}
+			{#if data.next}
+				<a class={link(false)} href={queryHref(page.url, data.next)}>{m.next_page()}</a>
+			{/if}
 		</nav>
 	{/if}
-	<form method="GET" role="search" class="w-full sm:w-56" onsubmit={search}>
-		{#each kept as [key, value], i (i)}<input type="hidden" name={key} {value} />{/each}
-		<Input
-			type="search"
-			name="q"
-			maxlength={64}
-			class="h-8"
-			placeholder={m.search()}
-			aria-label={m.search()}
-			value={page.url.searchParams.get('q') ?? ''}
-		/>
-	</form>
-	<div class="min-w-0 flex-1 @max-2xl/main:basis-full">
-		<FilterBar {filters} {reset}>
-			{#snippet actions()}
-				<FilterMenu filter={sorts} {reset} />
-			{/snippet}
-		</FilterBar>
-	</div>
-</div>
+{/snippet}
 
-{#if data.decks.length}
-	<div>
-		<ul bind:this={list} class="cells grid sm:grid-cols-2 lg:grid-cols-3 @max-4xl/main:grid-cols-2">
-			{#each data.decks as deck, i (deck.id)}
-				<DeckTile
-					{deck}
-					{catalog}
-					reasons={promoted[i]?.reasons}
-					large={promoted[i]?.large}
-					vote={writes.vote}
-				/>
-			{/each}
-		</ul>
-	</div>
+{#if look === 'sheet'}
+	<SheetHead kind="contour" seed={5} class="w-122">
+		<h1 class="font-heading text-[32px]/9 font-normal tracking-[-0.02em]">{m.decks_title()}</h1>
+		<p class="text-sm/5 text-muted-foreground">{m.decks_intro()}</p>
+		{#snippet action()}
+			<Button href={href('/decks/new')}>{m.new_deck()}</Button>
+		{/snippet}
+	</SheetHead>
+	{@render toolbar('min-h-14 px-6 py-3')}
+	<div>{@render table()}</div>
+	{@render pages('px-6 py-3')}
 {:else}
-	<p class="row text-sm text-muted-foreground">{m.no_decks()}</p>
-{/if}
-
-{#if data.prev || data.next}
-	<nav class="flex justify-between gap-2 px-(--gutter) py-3" aria-label={m.pages()}>
-		{#if data.prev}
-			<a class={link(false)} href={queryHref(page.url, data.prev)}
-				>{data.sort === 'recent' ? m.first_page() : m.previous_page()}</a
-			>
-		{:else}
-			<span></span>
-		{/if}
-		{#if data.next}
-			<a class={link(false)} href={queryHref(page.url, data.next)}>{m.next_page()}</a>
-		{/if}
-	</nav>
+	<div class="divide-y">
+		<h1 class="sr-only">{m.decks_title()}</h1>
+		{@render toolbar('min-h-11 px-3 py-1.5')}
+		{@render table()}
+		{@render pages('px-3 py-1.5')}
+	</div>
 {/if}
