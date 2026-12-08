@@ -763,6 +763,7 @@
 	"dashboard_players_site": "sur SPAM.live",
 	"dashboard_players_none": "Aucun décompte pour le moment.",
 	"dashboard_version_title": "Version du jeu",
+	"dashboard_offline": "Le site ne répond pas.",
 	"dashboard_patch_none": "Aucune note de patch pour cette version pour le moment.",
 	"patch_notes_title": "Notes de patch",
 	"patch_notes_intro": "Les actualités et les notes de patch de SPAM sur Steam, les plus récentes en premier.",

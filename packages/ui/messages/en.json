@@ -763,6 +763,7 @@
 	"dashboard_players_site": "on SPAM.live",
 	"dashboard_players_none": "No count at this time.",
 	"dashboard_version_title": "Game version",
+	"dashboard_offline": "The site does not answer.",
 	"dashboard_patch_none": "No patch note for this version yet.",
 	"patch_notes_title": "Patch notes",
 	"patch_notes_intro": "The news and patch notes of SPAM on Steam, newest first.",
