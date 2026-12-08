@@ -138,7 +138,10 @@ export async function decksData(client: Client, url: URL, me: Me | null) {
 export async function deckData(client: Client, id: number) {
 	const lang = getLocale();
 	const path = { params: { path: { id } } };
-	const keywords = client.GET('/api/glossary/keywords', { params: { query: { lang } } });
+	const keywords = client.GET('/api/glossary/keywords', { params: { query: { lang } } }).then(
+		(r) => r.data ?? [],
+		() => []
+	);
 	const deck = ok(await client.GET('/api/decks/{id}', path));
 	const [comments, found, cards] = await Promise.all([
 		deck.status === 'public'
@@ -158,7 +161,7 @@ export async function deckData(client: Client, id: number) {
 		comments: comments ?? [],
 		matchups: others ? matchups : NO_MATCHUPS,
 		others: others ?? [],
-		keywords: (await keywords).data ?? []
+		keywords: await keywords
 	};
 }
 
@@ -271,21 +274,30 @@ export async function meData(client: Client, url: URL, me: Me) {
 
 export async function dashboardData(client: Client, url: URL, me: Me | null) {
 	const before = url.searchParams.get('before') || undefined;
+	let offline = false;
+	const settle = <T>(request: Promise<{ data?: T }>, empty: T, needed = false) =>
+		request.then(
+			(r) => r.data ?? ((offline ||= needed), empty),
+			() => ((offline ||= needed), empty)
+		);
 	const [cards, stats, matches, top, steam, versions, news] = await Promise.all([
-		client.GET('/api/cards', { params: { query: { lang: getLocale() } } }).then(ok),
-		client.GET('/api/stats/cards').then((r) => r.data ?? []),
+		settle(client.GET('/api/cards', { params: { query: { lang: getLocale() } } }), [], true),
+		settle(client.GET('/api/stats/cards'), []),
 		me
-			? client
-					.GET('/api/me/matches', { params: { query: { before, limit: HISTORY_PAGE + 1 } } })
-					.then(ok)
+			? settle(
+					client.GET('/api/me/matches', { params: { query: { before, limit: HISTORY_PAGE + 1 } } }),
+					[],
+					true
+				)
 			: [],
-		me ? client.GET('/api/me/top-decks').then(ok) : [],
-		client.GET('/api/steam/players').then((r) => r.data ?? null),
-		client.GET('/api/catalog/versions').then((r) => r.data ?? []),
-		client.GET('/api/steam/news').then((r) => r.data ?? [])
+		me ? settle(client.GET('/api/me/top-decks'), [], true) : [],
+		settle(client.GET('/api/steam/players'), null),
+		settle(client.GET('/api/catalog/versions'), []),
+		settle(client.GET('/api/steam/news'), [])
 	]);
 	const version = versions[0]?.version ?? null;
 	return {
+		offline,
 		cards,
 		stats,
 		steam,

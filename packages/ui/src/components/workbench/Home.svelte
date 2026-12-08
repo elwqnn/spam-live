@@ -9,6 +9,7 @@
 		ArrowUpRight01Icon,
 		Cancel01Icon
 	} from '@hugeicons/core-free-icons';
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
 	import { STEAM_STORE, modeName, percent, percentRange, winRateColor, type Schemas } from '#ui';
 	import { href, queryHref, ssr } from '$host';
@@ -76,6 +77,13 @@
 		(row) =>
 			on(row, 'click', run);
 
+	let retrying = $state(false);
+
+	function retry() {
+		retrying = true;
+		invalidateAll().finally(() => (retrying = false));
+	}
+
 	function inspect(match: Match) {
 		bench.picked = null;
 		bench.match = match.gameUid;
@@ -110,7 +118,14 @@
 {/snippet}
 
 {#snippet guest()}
-	{#if data.me}
+	{#if data.offline}
+		<p class="max-w-64 text-sm text-muted-foreground">{m.dashboard_offline()}</p>
+		<div>
+			<Button variant="outline" class="bg-background" disabled={retrying} onclick={retry}
+				>{m.desktop_retry()}</Button
+			>
+		</div>
+	{:else if data.me}
 		<p class="max-w-64 text-sm text-muted-foreground">{m.dashboard_top_empty()}</p>
 	{:else}
 		<p class="max-w-64 text-sm text-muted-foreground">{m.dashboard_login_text()}</p>
@@ -315,7 +330,13 @@
 {/snippet}
 
 {#snippet verdict(big: boolean)}
-	{@render label(mine ? m.overlay_deck() : m.bench_best_cards({ version: data.version ?? '' }))}
+	{@render label(
+		mine
+			? m.overlay_deck()
+			: data.offline
+				? m.desktop_state_offline()
+				: m.bench_best_cards({ version: data.version ?? '' })
+	)}
 	{#if mine}
 		<p
 			class={look === 'editor'
