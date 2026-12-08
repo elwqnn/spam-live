@@ -21,6 +21,7 @@
 		[home, m.dashboard_title],
 		['/stats', m.nav_stats],
 		['/decks', m.nav_decks],
+		['/decks/new', m.new_deck],
 		['/cards', m.nav_cards],
 		['/glossary', m.nav_glossary],
 		['/admin', m.admin_title],
@@ -48,7 +49,9 @@
 			if (tab) return [{ path, label: name ?? tab.name, tab }];
 			const label = PAGES.find(([to]) => href(to) === path)?.[1]();
 			if (label) return [{ path, label, tab }];
-			return path === here ? [{ path, label: here.split('/').at(-1) ?? '', tab }] : [];
+			if (path !== here) return [];
+			const edit = /\/decks\/\d+\/edit$/.test(here);
+			return [{ path, label: edit ? m.edit_deck() : (here.split('/').at(-1) ?? ''), tab }];
 		});
 	});
 
