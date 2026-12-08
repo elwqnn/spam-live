@@ -53,7 +53,7 @@
 	let body = $state<HTMLElement>();
 
 	$effect(() => {
-		const next = bench.open && !bench.picked && others[0];
+		const next = bench.open && !bench.tool && !bench.picked && others[0];
 		if (next) untrack(() => suggest(href(tabPath(next)), next));
 	});
 
@@ -103,26 +103,32 @@
 		<div
 			class="crosses flex h-9 flex-none border-b bg-card [&::after]:hidden [&::before]:top-auto [&::before]:-bottom-[5px]"
 		>
-			<ul
-				class="-mb-px flex min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto overflow-y-hidden"
-			>
-				{#each seconds as tab (tabKey(tab))}
-					<BenchTab
-						on={!!shown && tabKey(shown) === tabKey(tab)}
-						label={nameOf(tab)}
-						{tab}
-						path={href(tabPath(tab))}
-						{catalog}
-						onopen={(e) => {
-							if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-							e.preventDefault();
-							pick(href(tabPath(tab)), tab);
-						}}
-						onclose={() => shut(tab)}
-					/>
-				{/each}
-			</ul>
-			{#if bench.picked}
+			{#if bench.tool}
+				<h2 class="flex min-w-0 flex-1 items-center truncate px-3 font-medium">
+					{bench.tool.title}
+				</h2>
+			{:else}
+				<ul
+					class="-mb-px flex min-w-0 flex-1 [scrollbar-width:none] overflow-x-auto overflow-y-hidden"
+				>
+					{#each seconds as tab (tabKey(tab))}
+						<BenchTab
+							on={!!shown && tabKey(shown) === tabKey(tab)}
+							label={nameOf(tab)}
+							{tab}
+							path={href(tabPath(tab))}
+							{catalog}
+							onopen={(e) => {
+								if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+								e.preventDefault();
+								pick(href(tabPath(tab)), tab);
+							}}
+							onclose={() => shut(tab)}
+						/>
+					{/each}
+				</ul>
+			{/if}
+			{#if bench.picked && !bench.tool}
 				<a
 					class="action"
 					href={bench.picked.href}
@@ -132,20 +138,24 @@
 					><HugeiconsIcon icon={LayoutTwoColumnIcon} aria-hidden="true" class="size-3.5" /></a
 				>
 			{/if}
-			<button
-				type="button"
-				class="action"
-				aria-label={m.bench_close()}
-				title={m.bench_close()}
-				onclick={() => (bench.side = false)}
-				><HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" class="size-3.5" /></button
-			>
+			{#if !bench.tool}
+				<button
+					type="button"
+					class="action"
+					aria-label={m.bench_close()}
+					title={m.bench_close()}
+					onclick={() => (bench.side = false)}
+					><HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" class="size-3.5" /></button
+				>
+			{/if}
 		</div>
 		<div
 			bind:this={body}
 			class="@container/main flex min-h-0 flex-1 flex-col overflow-y-auto [--gutter:1rem]"
 		>
-			{#if bench.picked}
+			{#if bench.tool}
+				{@render bench.tool.body()}
+			{:else if bench.picked}
 				{@const modal = bench.picked}
 				{#key new URL(modal.href).pathname}{@render pane(modal)}{/key}
 				<div class="min-h-8 flex-1 border-t hatch" aria-hidden="true"></div>

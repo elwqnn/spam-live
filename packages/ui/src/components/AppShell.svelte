@@ -78,12 +78,15 @@
 	const bar = $derived({ status, online, refresh, mac, onsearch: () => keys?.search() });
 	const matches = $derived((page.data as { matches?: unknown[] }).matches);
 	const filled = $derived(!!bench.picked || !!matches?.length || (!!matches && !!bench.last));
-	const inspect = $derived(look === 'sheet' && docked() && bench.side !== false && filled);
+	const inspect = $derived(
+		look === 'sheet' && docked() && (!!bench.tool || (bench.side !== false && filled))
+	);
+	const near = $derived(bench.side || !!bench.tool);
 	const style = $derived.by(() => {
 		if (look === 'sheet') return '--foot: 0px';
 		const from = open ? '--sidebar-width' : '--sidebar-width-icon';
 		const tray = bench.up ? `min(${bench.height}px, 60vh)` : '0px';
-		return `--dense: 12.5px; --sidebar-width: ${bench.left}px; --head: 2.25rem; --foot: 1.625rem; --tray: ${tray}; --pane: min(${bench.split}px, 60vw); --from: var(${from})`;
+		return `--dense: 12.5px; --sidebar-width: ${bench.left}px; --head: 2.25rem; --foot: 1.625rem; --tray: ${tray}; --pane: min(${bench.split}px, ${bench.tool ? 40 : 60}vw); --from: var(${from})`;
 	});
 	let who = untrack(() => me?.id);
 	let known = who;
@@ -151,7 +154,7 @@
 	<div
 		class={[
 			WRAPS[look],
-			inspect && (bench.side ? 'lg:mr-78' : 'xl:mr-78'),
+			inspect && (near ? 'lg:mr-78' : 'xl:mr-78'),
 			bench.open && look === 'editor' && 'mr-(--pane) border-r'
 		]}
 	>
@@ -167,7 +170,7 @@
 	{#if look === 'editor'}
 		<EditorShell {cards} {pane} {...bar} />
 	{:else if inspect}
-		<Inspector {cards} class={bench.side ? 'max-lg:hidden' : 'max-xl:hidden'} />
+		<Inspector {cards} class={near ? 'max-lg:hidden' : 'max-xl:hidden'} />
 	{/if}
 	<Keys bind:this={keys} bind:mac bind:single {download} {onfeedback} {onlanguage} />
 </Sidebar.Provider>

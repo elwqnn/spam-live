@@ -816,6 +816,8 @@
 		}
 	],
 	"deck_pin": "Épingler",
+	"deck_card_line": "{element}, {rarity}. {hp} PV.",
+	"deck_picker_count": "Cartes dans le deck : {count} sur 4.",
 	"shortcut_pin_move": "Monter ou descendre un deck épinglé",
 	"settings_open_site": "Ouvrir le site",
 	"download_app": "Télécharger l'application",

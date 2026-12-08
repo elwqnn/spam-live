@@ -816,6 +816,8 @@
 		}
 	],
 	"deck_pin": "Pin",
+	"deck_card_line": "{element}, {rarity}. HP {hp}.",
+	"deck_picker_count": "Cards in the deck: {count} of 4.",
 	"shortcut_pin_move": "Move a pinned deck up or down",
 	"settings_open_site": "Open the site",
 	"download_app": "Download the app",

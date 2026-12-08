@@ -21,6 +21,7 @@ class Bench {
 	match = $state<string | null>(null);
 	last = $state.raw<Schemas['MyMatch'] | null>(null);
 	tray = $state.raw<Snippet | null>(null);
+	tool = $state.raw<{ title: string; body: Snippet } | null>(null);
 	paths = $state.raw<string[]>([]);
 	side = $state<boolean | null>(null);
 	low = $state<boolean | null>(null);
@@ -31,7 +32,7 @@ class Bench {
 	online = $state<number>();
 
 	get open() {
-		return this.side ?? (!mode.ready || roomy.current);
+		return !!this.tool || (this.side ?? (!mode.ready || roomy.current));
 	}
 
 	get up() {

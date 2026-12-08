@@ -152,31 +152,35 @@
 	aria-label={m.bench_inspector()}
 	data-bench-pane
 	class={[
-		'fixed top-(--head) right-0 bottom-(--foot) z-20 flex w-78 flex-col border-l bg-background',
+		'fixed top-(--head) right-0 bottom-(--foot) z-20 flex w-78 flex-col border-l bg-background [--gutter:1rem]',
 		className
 	]}
 >
 	<div class="list-head flex-none pr-0">
 		<h2 class="min-w-0 flex-1 truncate">
-			{card
-				? m.card()
-				: deck
-					? m.admin_deck()
-					: match === newest
-						? m.sidebar_last_match()
-						: m.bench_match()}
+			{bench.tool
+				? bench.tool.title
+				: card
+					? m.card()
+					: deck
+						? m.admin_deck()
+						: match === newest
+							? m.sidebar_last_match()
+							: m.bench_match()}
 		</h2>
-		<button
-			type="button"
-			class="flex h-full w-9 items-center justify-center outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-			aria-label={m.bench_close()}
-			title={m.bench_close()}
-			onclick={() => (bench.side = false)}
-			><HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" class="size-3.5" /></button
-		>
+		{#if !bench.tool}<button
+				type="button"
+				class="flex h-full w-9 items-center justify-center outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+				aria-label={m.bench_close()}
+				title={m.bench_close()}
+				onclick={() => (bench.side = false)}
+				><HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" class="size-3.5" /></button
+			>{/if}
 	</div>
 	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto tabular-nums">
-		{#if card}
+		{#if bench.tool}
+			{@render bench.tool.body()}
+		{:else if card}
 			{@const c = card.card}
 			<div class="relative isolate h-53 flex-none overflow-hidden border-b px-6 py-5">
 				{#key c.id}
